@@ -30,21 +30,21 @@ test('[Hybrid Search] data layer', async ({ page }) => {
     };
   }));
 
-  await page.goto('/ui/hybrid-search/blank');
+  await page.goto('/workflow/hybrid-search/blank');
 
   const [data0, data1] = await page.evaluate(async () => {
     const { pw } = window;
     const workflow = await pw.hybridSearch;
 
-    let response$ = pw.waitForEvent(workflow.results, 'data', 'ready');
+    let response$ = pw.waitForEvent(workflow, 'data', 'ready');
     workflow.query({ q: 'LLM' });
     await response$;
-    const data0 = workflow.results.states.data.value;
+    const data0 = workflow.states.data.value;
 
-    response$ = pw.waitForEvent(workflow.results, 'data', 'ready');
-    workflow.results._more();
+    response$ = pw.waitForEvent(workflow, 'data', 'ready');
+    workflow._more();
     await response$;
-    const data1 = workflow.results.states.data.value;
+    const data1 = workflow.states.data.value;
 
     return [data0, data1];
   });

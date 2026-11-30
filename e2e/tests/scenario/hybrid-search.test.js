@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Standard', async ({ page }) => {
-  await page.goto('/ui/hybrid-search/standard');
+  await page.goto('/workflow/hybrid-search/standard');
 
   // query by input
   const input = page.locator('miso-query [data-role="input"]');
