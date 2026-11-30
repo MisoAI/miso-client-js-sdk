@@ -7,6 +7,8 @@ sections:
     path: /list-mark-spacing
   - title: Loading
     path: /loading
+  - title: <miso-answer>
+    path: /miso-answer
   - title: <miso-total>
     path: /miso-total
   - title: Search box (textarea)
