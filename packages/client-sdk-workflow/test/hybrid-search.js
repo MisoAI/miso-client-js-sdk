@@ -1,0 +1,60 @@
+import { test } from 'uvu';
+import * as assert from 'uvu/assert';
+
+import { fields } from '../src/actor/index.js';
+import { createClient, tick } from './dummy.js';
+
+/**
+ * The hybrid search's answer section: a subworkflow with a hub of its own,
+ * forwarding its tracker events to the hybrid search.
+ */
+
+test('hybrid search: answer section interactions carry the answer section\'s miso_id', async () => {
+  const { client, interactions } = createClient();
+  const hybridSearch = client.workflows.hybridSearch;
+  const answer = hybridSearch._answer;
+  const { session } = answer;
+
+  // the views render off each workflow's own data: the results' view states
+  // on the hybrid search's hub, the answer section's on its own
+  hybridSearch._hub.update(fields.view('products'), { session: hybridSearch.session, data: { miso_id: 'results' } });
+  answer._hub.update(fields.view('sources'), { session, data: { miso_id: 'answer' } });
+
+  answer._views.trackers.sources.click([{ product_id: 'p1' }]);
+  assert.is(interactions.length, 1);
+  assert.is(interactions[0].miso_id, 'answer');
+
+  hybridSearch.trackers.products.click([{ product_id: 'p2' }]);
+  assert.is(interactions.length, 2);
+  assert.is(interactions[1].miso_id, 'results');
+});
+
+test('hybrid search: the answer section carries the query\'s miso_id over to the polled answers', async () => {
+  const { client, calls } = createClient();
+  client.api.ask.search = async (payload) => {
+    calls.push(`POST ask/search ${JSON.stringify(payload)}`);
+    if (!payload.question_id) {
+      // the query: results and a question id
+      return { miso_id: 'm-query', question_id: 'q1', products: [{ product_id: 'p1' }], total: 1 };
+    }
+    // the answer polling, off the question id: no miso_id
+    return (async function* () {
+      yield { question_id: 'q1', answer_stage: 'generating', answer: 'An', finished: false };
+      yield { question_id: 'q1', answer_stage: 'finished', answer: 'Answer', finished: true };
+    })();
+  };
+  const hybridSearch = client.workflows.hybridSearch;
+  const answer = hybridSearch._answer;
+
+  hybridSearch.query({ q: 'miso' });
+  await tick();
+
+  assert.ok(calls.some(call => call.includes('"question_id":"q1"')));
+  const { value } = answer.states.data;
+  assert.is(value.answer, 'Answer');
+  assert.is(value.miso_id, 'm-query');
+  // the miso_id rides the request to the data, not the request payload
+  assert.not.ok(calls.some(call => call.includes('m-query')));
+});
+
+test.run();

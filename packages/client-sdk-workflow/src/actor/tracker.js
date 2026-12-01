@@ -60,8 +60,11 @@ export default class Tracker {
     });
   }
 
+  // the event carries the miso_id of the view it happened on: the workflow
+  // handling it may not own the view (a subworkflow forwards its tracker
+  // events to its superworkflow)
   _sendToHub(args) {
-    this._hub.trigger(fields.tracker(), Object.freeze(trimObj({ role: this._role, ...args })));
+    this._hub.trigger(fields.tracker(), Object.freeze(trimObj({ role: this._role, miso_id: this._getMisoId(), ...args })));
   }
 
   _syncSession() {
@@ -81,7 +84,7 @@ export default class Tracker {
 
   _getMisoId() {
     const state = this._getViewState();
-    return (state && state.meta && state.meta.miso_id) || undefined;
+    return (state && state.data && state.data.miso_id) || undefined;
   }
 
   _getViewState() {

@@ -190,13 +190,18 @@ class AnswerBasedWorkflow extends Workflow {
   _updateData(data) {
     // capture question ID and register at context
     this._writeQuestionIdFromData(data);
-
-    // if it's the head response, write question id and return
-    if (this._shallHandleAsHeadResponse(data)) {
-      this._handleHeadResponse(data);
-      return;
-    }
     super._updateData(data);
+  }
+
+  // The head response carries the question id (and the like) only, no answer
+  // content: it runs the processors like any data, but brings nothing to
+  // display — the current data (the request's loading commit) stays as is,
+  // and nothing is committed
+  _mergeData(data, oldData) {
+    if (this._shallHandleAsHeadResponse(data)) {
+      return oldData;
+    }
+    return super._mergeData(data, oldData);
   }
 
   _postUpdateData(merged, data, oldData) {
@@ -208,8 +213,6 @@ class AnswerBasedWorkflow extends Workflow {
   _shallHandleAsHeadResponse(data) {
     return !!(data.value && !data.value.answer_stage);
   }
-
-  _handleHeadResponse(data) {}
 
   _defaultProcessData(data, oldData) {
     data = super._defaultProcessData(data, oldData);

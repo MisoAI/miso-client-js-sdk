@@ -9,7 +9,7 @@ import { mergeRolesOptions, makeConfigurable } from './options/index.js';
 
 import { mergeApiPayloads } from '@miso.ai/commons';
 import { STATUS, REQUEST_TYPE } from '../constants.js';
-import { writeMisoIdToSession, writeQuestionSourceToPayload, disableAnswerForNonQueryRequest, carryOverQuestionIdToData, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
+import { writeQuestionSourceToPayload, disableAnswerForNonQueryRequest, carryOverQuestionIdToData, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
 import { makeAutocompletable } from './autocompletable.js';
 
 const ROLES_OPTIONS = mergeRolesOptions(AnswerBasedWorkflow.ROLES_OPTIONS, SearchBasedWorkflow.ROLES_OPTIONS, {
@@ -121,12 +121,6 @@ class HybridSearch extends SearchBasedWorkflow {
   }
 
   // data //
-  _defaultProcessData(data, oldData) {
-    data = super._defaultProcessData(data, oldData);
-    writeMisoIdToSession(data);
-    return data;
-  }
-
   _mergeData(data, oldData) {
     // dispatched off the data before the carry-over, ahead of the commit
     this._dispatchDataToAnswerWorkflow(data);

@@ -9,7 +9,6 @@ import {
   getRevision,
   writeRequestFromPreviousData,
   writeDataStatus,
-  writeMisoIdToMeta,
   buildBaseInteraction,
   writeSessionInfoToInteraction,
   writeMetadataToInteraction,
@@ -330,6 +329,9 @@ class Workflow extends Component {
 
     // merging into the current data
     const merged = this._mergeData(data, oldData);
+    if (merged === oldData) {
+      return; // the merge kept the current data as is: nothing to commit
+    }
     this._updateDataInHub(merged);
     this._postUpdateData(merged, data, oldData);
   }
@@ -337,14 +339,15 @@ class Workflow extends Component {
   _defaultProcessData(data, oldData) {
     data = writeRequestFromPreviousData(data, oldData);
     data = writeDataStatus(data);
-    data = writeMisoIdToMeta(data);
     data = writeMetadataToData(data, this._buildMetadata(data));
     return data;
   }
 
   // Merge the processed data into the current data, past the data
   // processors, so each piece of data runs through them exactly once, alone.
-  // Returns the data to commit. Subclasses call super first.
+  // Returns the data to commit; returning the current data (oldData) itself
+  // commits nothing. Subclasses call super first, unless they keep the
+  // current data.
   _mergeData(data, oldData) {
     // a new session starts afresh: nothing of the old data carries over
     if (!oldData || !oldData.session || oldData.session.uuid !== data.session.uuid) {
@@ -459,10 +462,8 @@ class Workflow extends Component {
     });
   }
 
-  _writeMisoIdToInteraction(payload, args) {
-    // TODO: ad-hoc, try to pass info from tracker
-    const state = this._hub.states[fields.view(args.role)] || {};
-    const miso_id = (state.meta && state.meta.miso_id) || undefined;
+  // the miso_id of the view the event happened on, stamped by its tracker
+  _writeMisoIdToInteraction(payload, { miso_id }) {
     return miso_id ? mergeInteractions(payload, { miso_id }) : payload;
   }
 

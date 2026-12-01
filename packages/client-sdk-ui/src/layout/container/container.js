@@ -62,8 +62,8 @@ export default class ContainerLayout extends RafLayout {
       return;
     }
     // TODO: ad-hoc for non-general status/attributes
-    const { status, data, ongoing, meta: { miso_id, empty = false, unanswerable = false } = {} } = state;
-    const { blocked_reason, finish_reason } = data || {};
+    const { status, data, ongoing, meta: { empty = false, unanswerable = false } = {} } = state;
+    const { miso_id, blocked_reason, finish_reason } = data || {};
     const statuses = [status, empty ? STATUS.EMPTY : STATUS.NONEMPTY];
     if (status === STATUS.READY) {
       statuses.push(ongoing ? STATUS.ONGOING : STATUS.DONE);

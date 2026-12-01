@@ -119,49 +119,20 @@ function getStatus(data) {
   return error ? STATUS.ERRONEOUS : value ? STATUS.READY : request ? STATUS.LOADING : STATUS.INITIAL;
 }
 
-export function writeMisoIdToMeta(data) {
-  const { value } = data;
-  if (!value) {
-    return data;
-  }
-  const { miso_id } = value;
-  if (!miso_id) {
-    return data;
-  }
-  return {
-    ...data,
-    meta: {
-      ...data.meta,
-      miso_id,
-    },
-  };
-}
-
-export function writeMisoIdToSession(data) {
-  const { session, value } = data;
-  if (!session || !value) {
-    return;
-  }
-  const { miso_id } = value;
-  if (!miso_id) {
-    return;
-  }
-  session.meta.miso_id = miso_id;
-}
-
-export function writeMisoIdFromSession(data) {
-  const { session, value } = data;
-  if (!session || !value) {
-    return data;
-  }
-  const { meta: { miso_id } = {} } = session;
-  if (!miso_id) {
+// Fill in the miso_id from the request, for a response without one: a
+// request forged off an earlier response carries that response's miso_id
+// (e.g. the hybrid search answer section's polling, off the query's search
+// response — the polled answers carry none)
+export function writeMisoIdFromRequest(data) {
+  const { request, value } = data;
+  const miso_id = request && request.miso_id;
+  if (!miso_id || !value || value.miso_id) {
     return data;
   }
   return {
     ...data,
-    meta: {
-      ...data.meta,
+    value: {
+      ...value,
       miso_id,
     },
   };

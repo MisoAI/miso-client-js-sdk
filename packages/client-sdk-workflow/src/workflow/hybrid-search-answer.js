@@ -1,6 +1,6 @@
 import AnswerBasedWorkflow from './answer-based.js';
 import { fields } from '../actor/index.js';
-import { writeKeywordsToData, writeMisoIdToSession, writeMisoIdFromSession, writeUnanswerableToMeta } from './processors.js';
+import { writeKeywordsToData, writeUnanswerableToMeta, writeMisoIdFromRequest } from './processors.js';
 
 const ROLES_OPTIONS = AnswerBasedWorkflow.ROLES_OPTIONS;
 
@@ -42,22 +42,19 @@ export default class HybridSearchAnswer extends AnswerBasedWorkflow {
     if (payload.metadata.page !== undefined) {
       delete payload.metadata.page;
     }
-    this._hub.update(fields.request(), { ...request, payload, session });
+    // the answer section reports with the query's miso_id: carried by the
+    // request, as the polled answers carry none (writeMisoIdFromRequest)
+    const { miso_id } = value;
+    this._hub.update(fields.request(), { ...request, payload, miso_id, session });
   }
 
   // data //
   _defaultProcessData(data, oldData) {
     data = super._defaultProcessData(data, oldData);
     data = writeKeywordsToData(data);
-    data = writeMisoIdFromSession(data);
+    data = writeMisoIdFromRequest(data);
     data = writeUnanswerableToMeta(data);
     return data;
-  }
-
-  _handleHeadResponse(data) {
-    super._handleHeadResponse(data);
-    // keep track of miso_id in session
-    writeMisoIdToSession(data);
   }
 
   // interactions //
