@@ -5,7 +5,7 @@ import { fields, FeedbackActor } from '../actor/index.js';
 import { ROLE, STATUS, QUESTION_SOURCE } from '../constants.js';
 import { processAffiliationData } from './affiliations.js';
 import { mergeRolesOptions, autoQuery as autoQueryFn, updateQueryParametersInUrl, DEFAULT_AUTO_QUERY_PARAM } from './options/index.js';
-import { mappingAnswerData, mappingReasoningData, writeAnswerStageToMeta, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
+import { mappingAnswerData, mappingReasoningData, writeOngoingFromFinished, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
 import { enableUseLink } from './use-link.js';
 import { isTracked, markAsTracked } from '../util/trackers.js';
 
@@ -76,10 +76,10 @@ class AnswerBasedWorkflow extends Workflow {
     const erroneous = status === STATUS.ERRONEOUS;
     const eventName = done ? 'done' : erroneous ? 'error' : status;
 
-    // answer-stage
+    // answer-stage: off the main (answer) role's slice — see mappingAnswerData
     const context = this._getSessionContext(session);
     const oldAnswerStage = context.answerStage;
-    const newAnswerStage = state.meta && state.meta.answer_stage;
+    const newAnswerStage = state.data && state.data.stage;
     if (newAnswerStage && newAnswerStage !== oldAnswerStage) {
       this._emitLifecycleEvent('answer-stage', Object.freeze({ ...state, answer_stage: newAnswerStage }));
       context.answerStage = newAnswerStage;
@@ -217,7 +217,7 @@ class AnswerBasedWorkflow extends Workflow {
   _defaultProcessData(data, oldData) {
     data = super._defaultProcessData(data, oldData);
     data = processAffiliationData(data);
-    data = writeAnswerStageToMeta(data);
+    data = writeOngoingFromFinished(data);
     return data;
   }
 

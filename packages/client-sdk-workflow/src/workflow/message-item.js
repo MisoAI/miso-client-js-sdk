@@ -174,7 +174,6 @@ class MessageItem extends AnswerBasedWorkflow {
     data = writePostedMessageToData(data);
     data = writeErrorToMessage(data);
     data = writeStatusFromAnswer(data);
-    data = writeOngoingFromFinished(data);
     return data;
   }
 
@@ -277,21 +276,9 @@ function writeStatusFromAnswer(data) {
     return trimObj({ ...data, status: STATUS.ERRONEOUS, ongoing: undefined });
   }
   if (value.answer === undefined) {
-    return { ...data, status: STATUS.LOADING };
+    return trimObj({ ...data, status: STATUS.LOADING, ongoing: undefined });
   }
   return data;
-}
-
-// an unfinished answer keeps the ongoing flag on, so views (e.g. a
-// typewriter) treat the content as still streaming; message records may not
-// carry the answer_stage field that normally drives this. Only a ready
-// record streams: an erroneous one has stopped for good
-function writeOngoingFromFinished(data) {
-  const { value, status } = data;
-  if (!value || value.finished !== false || status !== STATUS.READY) {
-    return data;
-  }
-  return { ...data, ongoing: true };
 }
 
 export default MessageItem;

@@ -84,7 +84,7 @@ export default class Tracker {
 
   _getMisoId() {
     const state = this._getViewState();
-    return (state && state.data && state.data.miso_id) || undefined;
+    return (state && state.miso_id) || undefined;
   }
 
   _getViewState() {

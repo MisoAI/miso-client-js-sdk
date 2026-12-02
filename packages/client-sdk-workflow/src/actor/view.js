@@ -138,8 +138,10 @@ export default class ViewActor {
       return;
     }
 
-    const { session, status, ongoing, meta, value } = data;
-    const baseState = { session, status, ongoing, meta, data: value, ...getDataEmptyness(this.role, data) };
+    // the view state's data is the role's slice (the mapped value), so the
+    // miso_id of the data value rides along at the root
+    const { session, status, ongoing, meta, value, data: { miso_id } = {} } = data;
+    const baseState = { session, status, ongoing, meta, miso_id, data: value, ...getDataEmptyness(this.role, data) };
 
     // render
     const notifyUpdate = (state = {}, options) => {

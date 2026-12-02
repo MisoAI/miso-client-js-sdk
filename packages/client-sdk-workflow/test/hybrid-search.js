@@ -17,8 +17,8 @@ test('hybrid search: answer section interactions carry the answer section\'s mis
 
   // the views render off each workflow's own data: the results' view states
   // on the hybrid search's hub, the answer section's on its own
-  hybridSearch._hub.update(fields.view('products'), { session: hybridSearch.session, data: { miso_id: 'results' } });
-  answer._hub.update(fields.view('sources'), { session, data: { miso_id: 'answer' } });
+  hybridSearch._hub.update(fields.view('products'), { session: hybridSearch.session, miso_id: 'results' });
+  answer._hub.update(fields.view('sources'), { session, miso_id: 'answer' });
 
   answer._views.trackers.sources.click([{ product_id: 'p1' }]);
   assert.is(interactions.length, 1);

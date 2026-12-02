@@ -158,25 +158,15 @@ export function writeKeywordsToData(data) {
   };
 }
 
-export function writeAnswerStageToMeta(data) {
-  const { value } = data;
-  if (!value) {
+// an unfinished answer keeps the ongoing flag on, so views (e.g. a
+// typewriter) treat the content as still streaming. Only a ready answer
+// streams: an erroneous one has stopped for good
+export function writeOngoingFromFinished(data) {
+  const { value, status } = data;
+  if (!value || value.finished !== false || status !== STATUS.READY) {
     return data;
   }
-  const { answer_stage } = value;
-  if (!answer_stage) {
-    return data;
-  }
-  // 1. put answer_stage to meta
-  // 2. mark ongoing flag
-  return {
-    ...data,
-    ongoing: !value.finished,
-    meta: {
-      ...data.meta,
-      answer_stage,
-    },
-  };
+  return { ...data, ongoing: true };
 }
 
 export function retainFacetCountsInData(data, currentFacetCounts) {
