@@ -1,6 +1,6 @@
 import AnswerBasedWorkflow from './answer-based.js';
 import { fields } from '../actor/index.js';
-import { writeKeywordsToData, writeUnanswerableToMeta, writeMisoIdFromRequest } from './processors.js';
+import { writeKeywordsToData, writeUnanswerableToData, writeMisoIdFromRequest } from './processors.js';
 
 const ROLES_OPTIONS = AnswerBasedWorkflow.ROLES_OPTIONS;
 
@@ -53,7 +53,7 @@ export default class HybridSearchAnswer extends AnswerBasedWorkflow {
     data = super._defaultProcessData(data, oldData);
     data = writeKeywordsToData(data);
     data = writeMisoIdFromRequest(data);
-    data = writeUnanswerableToMeta(data);
+    data = writeUnanswerableToData(data);
     return data;
   }
 

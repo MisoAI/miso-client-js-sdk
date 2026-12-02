@@ -251,10 +251,7 @@ export function writeExhaustionToData(data, { role = ROLE.PRODUCTS } = {}) {
   }
   return {
     ...data,
-    meta: {
-      ...data.meta,
-      exhausted: true,
-    },
+    exhausted: true,
   };
 }
 
@@ -268,10 +265,7 @@ export function writeHasMoreExhaustionToData(data) {
   }
   return {
     ...data,
-    meta: {
-      ...data.meta,
-      exhausted: true,
-    },
+    exhausted: true,
   };
 }
 
@@ -301,7 +295,7 @@ export function writeThreadAsRead(value) {
   return { ...value, thread: { ...value.thread, has_new: false } };
 }
 
-export function writeUnanswerableToMeta(data) {
+export function writeUnanswerableToData(data) {
   const { value } = data;
   if (!value) {
     return data;
@@ -311,10 +305,7 @@ export function writeUnanswerableToMeta(data) {
   }
   return {
     ...data,
-    meta: {
-      ...data.meta,
-      unanswerable: true,
-    },
+    unanswerable: true,
   };
 }
 

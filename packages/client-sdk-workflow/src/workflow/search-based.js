@@ -67,7 +67,7 @@ class SearchBasedWorkflow extends Workflow {
    */
   get exhausted() {
     const data = this._hub.states[fields.data()];
-    return !!(data && data.meta && data.meta.exhausted);
+    return !!(data && data.exhausted);
   }
 
   /**
@@ -299,10 +299,7 @@ class SearchBasedWorkflow extends Workflow {
         return {
           ...currentData,
           status: STATUS.READY,
-          meta: {
-            ...currentData.meta,
-            exhausted: true,
-          },
+          exhausted: true,
         };
       }
       return currentData || data;

@@ -11,7 +11,7 @@ function statesEqual(a, b) {
     a.error === b.error &&
     a.value === b.value && // skip deep equals
     a.ongoing === b.ongoing &&
-    stateEmptyness(a) === stateEmptyness(b) && // TODO: ad-hoc
+    stateEmptiness(a) === stateEmptiness(b) && // TODO: ad-hoc
     sessionEquals(a.session, b.session));
 }
 
@@ -19,8 +19,8 @@ function sessionEquals(a, b) {
   return a === b || (a && b && a.uuid === b.uuid);
 }
 
-function stateEmptyness(data) {
-  return data && data.meta && data.meta.empty;
+function stateEmptiness(data) {
+  return data && data.empty;
 }
 
 export default class ViewActor {
@@ -28,7 +28,7 @@ export default class ViewActor {
   constructor(views, role) {
     this._events = new EventEmitter({ target: this });
     this._views = views;
-    // TODO: we should pull this up to views, for the results are also used in judging container emptyness
+    // TODO: we should pull this up to views, for the results are also used in judging container emptiness
     this._mapping = asMappingFunction((views._roles.mappings || {})[role] || role);
 
     defineValues(this, {
@@ -140,8 +140,8 @@ export default class ViewActor {
 
     // the view state's data is the role's slice (the mapped value), so the
     // miso_id of the data value rides along at the root
-    const { session, status, ongoing, meta, value, data: { miso_id } = {} } = data;
-    const baseState = { session, status, ongoing, meta, miso_id, data: value, ...getDataEmptyness(this.role, data) };
+    const { session, status, ongoing, value, data: { miso_id } = {} } = data;
+    const baseState = { session, status, ongoing, miso_id, data: value, ...getDataEmptiness(this.role, data) };
 
     // render
     const notifyUpdate = (state = {}, options) => {
@@ -164,7 +164,7 @@ export default class ViewActor {
   }
 
   _sliceData(data) {
-    const { value, error, status, meta, ...rest } = data;
+    const { value, error, status, ...rest } = data;
     // the error rides along, so a layout can present it (e.g. tell an
     // expired session from other failures)
     const sliced = {
@@ -172,15 +172,11 @@ export default class ViewActor {
       status,
       error,
       data: value,
-      meta,
       ...rest,
     };
     if (this.role === ROLE.CONTAINER) {
       // pass empty/nonempty information
-      sliced.meta = {
-        ...meta,
-        empty: this._isContainerEmpty(data),
-      };
+      sliced.empty = this._isContainerEmpty(data);
     }
     return trimObj(sliced);
   }
@@ -200,7 +196,7 @@ export default class ViewActor {
       // respect data mapping
       const mapping = asMappingFunction((this._views._roles.mappings || {})[role] || role);
       const sliced = mapping(data, this); // TODO: the view passed in should be the view of the role, not container role
-      if (!isDateValueEmpty(role, sliced)) {
+      if (!isDataValueEmpty(role, sliced)) {
         return false;
       }
     }
@@ -260,15 +256,15 @@ function asMappingFunction(fn) {
   }
 }
 
-function getDataEmptyness(role, data) {
-  return isDataStatusRelevantToEmptyness(data) ? { empty: !!isDateValueEmpty(role, data && data.value) } : {};
+function getDataEmptiness(role, data) {
+  return isDataStatusRelevantToEmptiness(data) ? { empty: !!isDataValueEmpty(role, data && data.value) } : {};
 }
 
-function isDataStatusRelevantToEmptyness(data) {
+function isDataStatusRelevantToEmptiness(data) {
   return data.status === STATUS.READY && !data.ongoing;
 }
 
-function isDateValueEmpty(role, value) {
+function isDataValueEmpty(role, value) {
   // TODO: ad-hoc
   switch (role) {
     case ROLE.ANSWER:

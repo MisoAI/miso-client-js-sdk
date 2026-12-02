@@ -171,7 +171,7 @@ class History extends Workflow {
    */
   isExhausted(group = THREAD_GROUP.ALL) {
     const data = this._hub.states[fields.data()];
-    const groups = data && data.meta && data.meta.groups;
+    const groups = data && data.groups;
     const state = groups && groups[resolveThreadGroup(group)];
     return !!(state && state.exhausted);
   }
@@ -568,12 +568,9 @@ class History extends Workflow {
       // with a hard reset (restart() + start())
       return writeThreadGroupsToData({
         ...oldData,
-        meta: {
-          ...oldData.meta,
-          groups: {
-            ...(oldData.meta && oldData.meta.groups),
-            [group]: { exhausted: true },
-          },
+        groups: {
+          ...oldData.groups,
+          [group]: { exhausted: true },
         },
       });
     }
@@ -696,7 +693,7 @@ function mapGroupsOf(value, fn) {
 }
 
 function isGroupExhausted(data, group) {
-  const groups = data && data.meta && data.meta.groups;
+  const groups = data && data.groups;
   return !!(groups && groups[group] && groups[group].exhausted);
 }
 
@@ -739,10 +736,10 @@ function listedThreadsOf(value) {
 // Stamp the grouped value of a committed thread list: each group ordered by
 // latest activity, each record carrying its selection state — one and the
 // same record object for a thread listed in several groups (the first
-// listing's, in group order) — and each group's paging exhaustion in the
-// meta (`meta.groups[group].exhausted`, mirrored for every thread's group
-// at `meta.exhausted`): the response's own `has_more: false`, or a parking
-// carried in the meta (a failed page). A record whose flag already matches
+// listing's, in group order) — and each group's paging exhaustion
+// (`groups[group].exhausted`, mirrored for every thread's group at
+// `exhausted`): the response's own `has_more: false`, or a parking carried
+// in the current groups (a failed page). A record whose flag already matches
 // keeps its identity — record identity tells the item subworkflows (and
 // their views) what actually changed, so a stamp-only pass must not touch
 // the unaffected records. The paging state rides the value into every
@@ -761,8 +758,7 @@ function writeThreadGroupsToData(data) {
     key && canonical.set(key, stamped);
     return stamped;
   };
-  const meta = { ...data.meta };
-  const parked = meta.groups || {};
+  const parked = data.groups || {};
   const groups = {};
   const patch = {};
   for (const group of THREAD_GROUP_NAMES) {
@@ -775,9 +771,8 @@ function writeThreadGroupsToData(data) {
       (status === STATUS.READY && !!paging[group] && paging[group].has_more === false);
     groups[group] = { exhausted };
   }
-  meta.groups = groups;
-  meta.exhausted = !!(groups[THREAD_GROUP.ALL] && groups[THREAD_GROUP.ALL].exhausted);
-  return { ...data, meta, value: { ...value, ...patch } };
+  const exhausted = !!(groups[THREAD_GROUP.ALL] && groups[THREAD_GROUP.ALL].exhausted);
+  return { ...data, groups, exhausted, value: { ...value, ...patch } };
 }
 
 mixinThreadOperations(History.prototype);

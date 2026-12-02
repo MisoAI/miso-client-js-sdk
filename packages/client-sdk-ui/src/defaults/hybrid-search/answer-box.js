@@ -59,7 +59,7 @@ export default class AnswerBox {
 
   _syncWofkflowStatus() {
     const { status } = this._workflow._answer;
-    const { meta: { unanswerable = false } = {} } = this._workflow._answer._hub.states[fields.data()];
+    const { unanswerable = false } = this._workflow._answer._hub.states[fields.data()];
 
     switch (status) {
       case STATUS.ERRONEOUS:

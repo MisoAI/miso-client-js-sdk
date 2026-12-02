@@ -357,9 +357,9 @@ export function mergeAnswersDataFromResponse(newData, oldData) {
   const messages = mergeAnswersIntoMessages(oldValue.messages || [], newData.value.messages || []);
   return {
     ...newData,
-    // the current meta rides along: it carries e.g. the paging exhaustion,
-    // which an answers batch knows nothing about
-    meta: { ...(oldData && oldData.meta), ...newData.meta },
+    // the paging exhaustion rides along, which an answers batch knows
+    // nothing about
+    exhausted: !!(oldData && oldData.exhausted),
     value: { ...oldValue, messages },
   };
 }
@@ -382,7 +382,7 @@ export function mergeOlderMessagesFromResponse(newData, oldData) {
     // exhausted — with the ready status retained, the trigger would re-arm
     // and refire into the same failure — recovered by reloading the thread
     if (newData.error && oldData && oldData.value) {
-      return { ...oldData, meta: { ...oldData.meta, exhausted: true } };
+      return { ...oldData, exhausted: true };
     }
     return oldData;
   }
@@ -399,8 +399,8 @@ export function mergeOlderMessagesFromResponse(newData, oldData) {
   const fresh = (newData.value.messages || []).filter(message => !displayed.has(message.question_id));
   return {
     ...newData,
-    // the page's meta may carry the exhaustion (has_more: false)
-    meta: { ...(oldData && oldData.meta), ...newData.meta },
+    // the page may bring the exhaustion (has_more: false)
+    exhausted: !!newData.exhausted || !!(oldData && oldData.exhausted),
     value: {
       ...oldValue,
       has_more: newData.value.has_more,

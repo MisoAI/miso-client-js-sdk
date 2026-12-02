@@ -116,12 +116,12 @@ test('mergeOlderMessagesFromResponse: prepends the page', () => {
   const oldData = { value: { thread: { thread_id: 'q2' }, messages: [{ question_id: 'q2' }] } };
   const newData = {
     request: { type: 'more', payload: { after: 'q2' } },
-    meta: { exhausted: true },
+    exhausted: true,
     value: { messages: [{ question_id: 'q1' }] },
   };
   const merged = mergeOlderMessagesFromResponse(newData, oldData);
   assert.is(merged.request, newData.request);
-  assert.is(merged.meta.exhausted, true);
+  assert.is(merged.exhausted, true);
   assert.equal(merged.value.messages, [{ question_id: 'q1' }, { question_id: 'q2' }]);
 });
 

@@ -218,7 +218,7 @@ class Conversation extends Workflow {
     // the latest thread page said `has_more: false`, or a failed page parked
     // the paging. Wiped with the data on a reload (a new session)
     const data = this._hub.states[fields.data()];
-    return !!(data && data.meta && data.meta.exhausted);
+    return !!(data && data.exhausted);
   }
 
   // lifecycle //
