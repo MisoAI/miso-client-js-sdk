@@ -121,16 +121,16 @@ class HybridSearch extends SearchBasedWorkflow {
   }
 
   // data //
-  _mergeData(data, oldData) {
+  _mergeData(input, data, oldData) {
     // dispatched off the data before the carry-over, ahead of the commit
-    this._dispatchDataToAnswerWorkflow(data);
-    data = super._mergeData(data, oldData);
+    this._dispatchDataToAnswerWorkflow(input, data);
+    data = super._mergeData(input, data, oldData);
     data = carryOverQuestionIdToData(data, oldData); // TODO: may as well move to process data
     return data;
   }
 
-  _dispatchDataToAnswerWorkflow(data) {
-    const { request } = data;
+  _dispatchDataToAnswerWorkflow(input, data) {
+    const { request } = input;
     if (!request) {
       return;
     }
@@ -141,12 +141,16 @@ class HybridSearch extends SearchBasedWorkflow {
     switch (data.status) {
       case STATUS.LOADING:
         // share the loading status with its sibling
-        this._answer._doLoading(data);
+        this._answer._doLoading(input, data);
         break;
-      case STATUS.READY:
-        // start a query with retrieved question ID, if any
-        this._answer._queryWithQuestionId(data);
+      case STATUS.READY: {
+        // start a query with retrieved question ID, if any: the answer
+        // section's request is forged off the search query's, carrying the
+        // search response's miso_id along
+        const { question_id, miso_id } = data.value;
+        this._answer._queryWithQuestionId({ request: { ...request, miso_id } }, question_id);
         break;
+      }
     }
   }
 

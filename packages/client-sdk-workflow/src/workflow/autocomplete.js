@@ -95,7 +95,7 @@ export default class Autocomplete extends Workflow {
   }
 
   // data //
-  _updateDataInHub(data) {
+  _updateDataInHub(input, data) {
     if (data.value) {
       data = {
         ...data,

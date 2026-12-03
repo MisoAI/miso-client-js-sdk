@@ -5,7 +5,7 @@ import { fields, FeedbackActor } from '../actor/index.js';
 import { ROLE, STATUS, QUESTION_SOURCE } from '../constants.js';
 import { processAffiliationData } from './affiliations.js';
 import { mergeRolesOptions, autoQuery as autoQueryFn, updateQueryParametersInUrl, DEFAULT_AUTO_QUERY_PARAM } from './options/index.js';
-import { mappingAnswerData, mappingReasoningData, writeOngoingFromFinished, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
+import { mappingAnswerData, mappingReasoningData, writeStatusFromAnswerStage, writeOngoingFromFinished, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
 import { enableUseLink } from './use-link.js';
 import { isTracked, markAsTracked } from '../util/trackers.js';
 
@@ -193,29 +193,15 @@ class AnswerBasedWorkflow extends Workflow {
     super._updateData(data);
   }
 
-  // The head response carries the question id (and the like) only, no answer
-  // content: it runs the processors like any data, but brings nothing to
-  // display — the current data (the request's loading commit) stays as is,
-  // and nothing is committed
-  _mergeData(data, oldData) {
-    if (this._shallHandleAsHeadResponse(data)) {
-      return oldData;
-    }
-    return super._mergeData(data, oldData);
-  }
-
-  _postUpdateData(merged, data, oldData) {
-    super._postUpdateData(merged, data, oldData);
+  _postUpdateData(input, data, oldData) {
+    super._postUpdateData(input, data, oldData);
     // update URL if autoQuery.updateUrl is not false
-    updateQueryParametersInUrl.call(this, merged);
-  }
-
-  _shallHandleAsHeadResponse(data) {
-    return !!(data.value && !data.value.answer_stage);
+    updateQueryParametersInUrl.call(this, data);
   }
 
   _defaultProcessData(data, oldData) {
     data = super._defaultProcessData(data, oldData);
+    data = writeStatusFromAnswerStage(data);
     data = processAffiliationData(data);
     data = writeOngoingFromFinished(data);
     return data;

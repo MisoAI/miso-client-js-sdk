@@ -14,6 +14,7 @@ const answersWithSources = question_ids => question_ids.map((question_id, i) => 
   question_id,
   question: `Question of ${question_id}`,
   answer: `Answer of ${question_id}`,
+  answer_stage: 'answer',
   finished: true,
   sources: [{ product_id: `product-of-${question_id}` }],
   // the lineage lives on the record
@@ -256,7 +257,7 @@ test('suggested follow-up question clicks are tracked with the question lineage'
 
 // an endless answer stream: yields a chunk every few ms until aborted
 const endlessQuestions = (counter) => async (payload, { signal } = {}) => ({
-  _response: { question_id: 'q-live', question: payload.question, answer: '', finished: false, revision: 1 },
+  _response: { question_id: 'q-live', question: payload.question, answer: '', answer_stage: 'answer', finished: false, revision: 1 },
   async *[Symbol.asyncIterator]() {
     for (let revision = 2; ; revision++) {
       await tick(5);
@@ -339,11 +340,11 @@ test('an answerless record presents as loading; an unfinished one as ongoing', a
   message.updateData({ session: message.session, value: { question_id: 'q9' } });
   assert.is(message.status, STATUS.LOADING);
 
-  message.updateData({ session: message.session, value: { question_id: 'q9', answer: 'partial', finished: false } });
+  message.updateData({ session: message.session, value: { question_id: 'q9', answer: 'partial', answer_stage: 'answer', finished: false } });
   assert.is(message.status, STATUS.READY);
   assert.is(message.states.data.ongoing, true);
 
-  message.updateData({ session: message.session, value: { question_id: 'q9', answer: 'complete', finished: true } });
+  message.updateData({ session: message.session, value: { question_id: 'q9', answer: 'complete', answer_stage: 'answer', finished: true } });
   assert.is(message.states.data.ongoing, undefined);
 });
 
@@ -359,7 +360,7 @@ test('an errored record presents as erroneous, even with a partial answer', asyn
   assert.is(message.status, STATUS.ERRONEOUS);
 
   // failed mid-generation: the partial answer does not keep it ready/ongoing
-  message.updateData({ session: message.session, value: { question_id: 'q9', answer: 'partial', finished: false, error } });
+  message.updateData({ session: message.session, value: { question_id: 'q9', answer: 'partial', answer_stage: 'answer', finished: false, error } });
   assert.is(message.status, STATUS.ERRONEOUS);
   assert.is(message.states.data.ongoing, undefined);
 });

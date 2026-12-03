@@ -1,19 +1,19 @@
 /** @module workflow */
 
-import { Component, isNullLike, mergeInteractions } from '@miso.ai/commons';
+import { Component, isNullLike, trimObj, mergeShallow, mergeInteractions } from '@miso.ai/commons';
 import { Hub, SessionMaker, DataActor, ViewsActor, InteractionsActor, TrackersActor, proxyTrackers, fields } from '../actor/index.js';
 import * as sources from '../source.js';
 import { STATUS, ROLE } from '../constants.js';
 import { WorkflowOptions, mergeApiOptions, makeConfigurable } from './options/index.js';
 import {
   getRevision,
-  writeRequestFromPreviousData,
   writeDataStatus,
   buildBaseInteraction,
   writeSessionInfoToInteraction,
   writeMetadataToInteraction,
   buildMetadataFromRequest,
   writeMetadataToData,
+  mergeValue,
   mergeMetadata,
   writeAffiliationInfoToInteraction,
 } from './processors.js';
@@ -131,9 +131,11 @@ class Workflow extends Component {
     this._runCallbacks(this._client.meta.parent._hubEmitCallbacks, event);
   }
 
-  _emitAsWorkflowEvent(state, { action: _action, name, silent }) {
+  // the input of a data update (its action and request) is not kept in the
+  // data layer, but rides the data event, as the hub update's options
+  _emitAsWorkflowEvent(state, { type: _action, name, silent, ...input }) {
     if (!silent) {
-      this._emit(name, { _action, ...state }); // TODO: move _action into meta
+      this._emit(name, { _action, ...input, ...state }); // TODO: move _action into meta
     }
   }
 
@@ -280,11 +282,13 @@ class Workflow extends Component {
    * @param {Object} data.session - The current session, `workflow.session`.
    * @param {*} [data.value] - The data value, in the shape of the API response.
    * @param {Object} [data.error] - The error, if the data failed to load.
+   * @param {Object} [data.request] - The request the data responds to, if
+   *   any. Like the action, it is meaningful to this update only: it is not
+   *   kept in the committed data, but carried by the data event.
    * @param {Object} [data.action] - What produced the update, when it is not
    *   a response: a local patch of the current data names itself here (e.g.
    *   `{ name: 'patch-thread', threadId }`), so the data pipeline can tell it
-   *   from a response — a patch is a copy of the current data, its request
-   *   included, so the request alone does not tell.
+   *   from a response.
    * @returns {this}
    * @throws {Error} If `data` or its session is missing.
    * @example
@@ -327,17 +331,24 @@ class Workflow extends Component {
       data = process(data, oldData);
     }
 
+    // the input: what the data comes in for — the action or request behind
+    // it — meaningful to this run only, so it is taken off the data and not
+    // kept in the data layer (it rides the data event instead, as the hub
+    // update's options)
+    const { action, request, ...rest } = data;
+    const input = trimObj({ action, request });
+    data = rest;
+
     // merging into the current data
-    const merged = this._mergeData(data, oldData);
-    if (merged === oldData) {
+    data = this._mergeData(input, data, oldData);
+    if (data === oldData) {
       return; // the merge kept the current data as is: nothing to commit
     }
-    this._updateDataInHub(merged);
-    this._postUpdateData(merged, data, oldData);
+    this._updateDataInHub(input, data);
+    this._postUpdateData(input, data, oldData);
   }
 
   _defaultProcessData(data, oldData) {
-    data = writeRequestFromPreviousData(data, oldData);
     data = writeDataStatus(data);
     data = writeMetadataToData(data, this._buildMetadata(data));
     return data;
@@ -345,16 +356,30 @@ class Workflow extends Component {
 
   // Merge the processed data into the current data, past the data
   // processors, so each piece of data runs through them exactly once, alone.
-  // Returns the data to commit; returning the current data (oldData) itself
-  // commits nothing. Subclasses call super first, unless they keep the
-  // current data.
-  _mergeData(data, oldData) {
+  // The input is the { action, request } the data comes in for. Returns the
+  // data to commit; returning the current data (oldData) itself commits
+  // nothing.
+  //
+  // The default policy: within a session, the data is an update of the
+  // current data — what it carries overrides, what it leaves out carries
+  // over, and a property passed as undefined is cleared; the value merges
+  // likewise, one level down. Subclasses handle the exceptions for specific
+  // actions and requests (patches, pages), telling the incoming data by its
+  // own derived status, as the merged data carries the current value and
+  // error over.
+  //
+  // Merges keep identities (mergeShallow, keepIdentity), so the outcome is
+  // reactive-friendly: an unchanged object stays the very same one, and a
+  // merge changing nothing returns the current data, committing nothing.
+  _mergeData(input, data, oldData) {
     // a new session starts afresh: nothing of the old data carries over
     if (!oldData || !oldData.session || oldData.session.uuid !== data.session.uuid) {
       return data;
     }
-    // within a session, the metadata accumulates
-    return mergeMetadata(data, oldData);
+    data = mergeValue(data, oldData);
+    data = mergeMetadata(data, oldData);
+    data = mergeShallow(oldData, data);
+    return data;
   }
 
   // the interaction context of the data: see buildMetadataFromRequest
@@ -362,14 +387,14 @@ class Workflow extends Component {
     return buildMetadataFromRequest(data);
   }
 
-  _updateDataInHub(data) {
-    this._hub.update(fields.data(), data);
+  _updateDataInHub(input, data) {
+    this._hub.update(fields.data(), data, input);
   }
 
-  // Called after the data is committed to the hub, with the committed
-  // (merged) data, the processed data before the merge, and the data before
-  // the update.
-  _postUpdateData(merged, data, oldData) {}
+  // Called after the data is committed to the hub, with the { action,
+  // request } the data comes in for, the committed (merged) data, and the
+  // data before the update.
+  _postUpdateData(input, data, oldData) {}
 
   // TODO: notifyViewUpdateAll()
 

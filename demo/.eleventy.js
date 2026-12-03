@@ -52,7 +52,7 @@ export default function(config) {
   }
   config.addGlobalData('API_KEYS', API_KEYS);
   if (process.env.DEFAULT_HISTORY_SECRET_API_KEY) {
-    config.addGlobalData('JWT_TOKEN', () => generateJwt(process.env.DEFAULT_HISTORY_SECRET_API_KEY));
+    config.addGlobalData('JWT_TOKEN', () => generateJwt(process.env.DEFAULT_HISTORY_USER_ID, process.env.DEFAULT_HISTORY_SECRET_API_KEY));
   }
   config.addGlobalData('DEFAULT_PRODUCT_ID', process.env.DEFAULT_PRODUCT_ID);
 
@@ -86,10 +86,10 @@ class Helpers {
   }
 }
 
-function generateJwt(secret) {
+function generateJwt(user_id, secret) {
   const b64 = data => Buffer.from(data).toString('base64url');
   const header = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const payload = b64(JSON.stringify({ user_id: 'sdk_demo_user', exp: Math.floor(Date.now() / 1000) + 3600 }));
+  const payload = b64(JSON.stringify({ user_id, exp: Math.floor(Date.now() / 1000) + 3600 }));
   const signature = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${signature}`;
 }

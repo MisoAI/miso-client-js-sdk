@@ -1,6 +1,6 @@
 /** @module workflow */
 
-import { asArray } from '@miso.ai/commons';
+import { asArray, mergeShallow, keepIdentity } from '@miso.ai/commons';
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
 import { ROLE, STATUS, REQUEST_TYPE, THREAD_OPERATION, THREAD_GROUP, WORKFLOW_CONFIGURABLE } from '../constants.js';
@@ -501,13 +501,13 @@ class History extends Workflow {
     return writeThreadGroupsToData({ ...data, value });
   }
 
-  _mergeData(data, oldData) {
-    data = super._mergeData(data, oldData);
-    if (data.action) {
-      return this._mergePatch(data, oldData);
+  _mergeData(input, data, oldData) {
+    data = super._mergeData(input, data, oldData);
+    if (input.action) {
+      return this._mergePatch(input, data, oldData);
     }
-    if (isMorePage(data)) {
-      return this._appendThreadsFromMoreResponse(data, oldData);
+    if (isMorePage(input)) {
+      return this._appendThreadsFromMoreResponse(input, data, oldData);
     }
     return data;
   }
@@ -522,13 +522,13 @@ class History extends Workflow {
   // group is fully loaded, or the record sorts above the last loaded one —
   // past them it arrives with a later page instead, so the paging offsets
   // stay in line with the server's
-  _mergePatch(data, oldData) {
+  _mergePatch(input, data, oldData) {
     if (!oldData || !oldData.value) {
       return data;
     }
-    const { action, value = {} } = data;
+    const { value = {} } = data;
     const { upsert = [], ...valuePatch } = value;
-    const { remove = [], rekey = {} } = action;
+    const { remove = [], rekey = {} } = input.action;
     const groups = mapGroupsOf(oldData.value, (threads, group) => mergeItems(threads, { upsert, remove, rekey }, {
       keyOf: threadKeyOf,
       compare: compareThreadsByLatest,
@@ -536,29 +536,27 @@ class History extends Workflow {
       within: (thread, listed) => isGroupExhausted(oldData, group) || listed.length === 0 ||
         compareThreadsByLatest(thread, listed[listed.length - 1]) <= 0,
     }));
-    return writeThreadGroupsToData({
-      ...oldData,
-      action,
-      metadata: data.metadata,
-      value: { ...oldData.value, ...valuePatch, ...groups },
-    });
+    const merged = mergeShallow(oldData.value, { ...valuePatch, ...groups });
+    data = mergeShallow(oldData, { metadata: data.metadata, value: merged });
+    data = writeThreadGroupsToData(data);
+    return data;
   }
 
-  _postUpdateData(merged, data, oldData) {
-    super._postUpdateData(merged, data, oldData);
-    this._dispatchDataToThreadWorkflows(merged);
+  _postUpdateData(input, data, oldData) {
+    super._postUpdateData(input, data, oldData);
+    this._dispatchDataToThreadWorkflows(data);
   }
 
   // merge a more page into its group of the current data past the data
   // processor passes, like the search-based more flow: each page runs the
   // pipeline once, alone
-  _appendThreadsFromMoreResponse(data, oldData) {
-    const { request, value } = data;
+  _appendThreadsFromMoreResponse({ request }, data, oldData) {
+    const { status, value } = data;
     const group = resolveThreadGroup(request.threadGroup);
-    if (!value) {
+    if (status === STATUS.LOADING || status === STATUS.ERRONEOUS) {
       // the more request's loading commit: keep the current list — and its
       // ready status — on display
-      if (!data.error || !oldData || !oldData.value) {
+      if (status === STATUS.LOADING || !oldData || !oldData.value) {
         return oldData || data;
       }
       // a failed page (retries spent — see LIST_REQUEST_OPTIONS): with the
@@ -566,13 +564,10 @@ class History extends Workflow {
       // the same failure, looping with no backoff — so the failure parks
       // the group as exhausted, breaking the loop; its paging resumes only
       // with a hard reset (restart() + start())
-      return writeThreadGroupsToData({
-        ...oldData,
-        groups: {
-          ...oldData.groups,
-          [group]: { exhausted: true },
-        },
-      });
+      const groups = mergeShallow(oldData.groups, { [group]: { exhausted: true } });
+      data = mergeShallow(oldData, { groups });
+      data = writeThreadGroupsToData(data);
+      return data;
     }
     if (!oldData || !oldData.value) {
       return data; // nothing to merge into (not expected: a more needs a ready list)
@@ -596,17 +591,15 @@ class History extends Workflow {
     // the merged data is the current data with the group extended: the page
     // is the next window of the group, so its records join regardless of
     // where the loaded ones end
-    return writeThreadGroupsToData({
-      ...oldData,
-      value: {
-        ...oldData.value,
-        [key]: mergeItems(threads, { upsert: fresh }, { keyOf: threadKeyOf, compare: compareThreadsByLatest }),
-        paging: {
-          ...oldData.value.paging,
-          [group]: { has_more: value.paging && value.paging[group] && value.paging[group].has_more },
-        },
-      },
-    });
+    const extended = mergeItems(threads, { upsert: fresh }, { keyOf: threadKeyOf, compare: compareThreadsByLatest });
+    const oldPaging = oldData.value.paging || {};
+    const has_more = value.paging && value.paging[group] && value.paging[group].has_more;
+    const groupPaging = mergeShallow(oldPaging[group], { has_more });
+    const paging = mergeShallow(oldPaging, { [group]: groupPaging });
+    const merged = mergeShallow(oldData.value, { [key]: extended, paging });
+    data = mergeShallow(oldData, { value: merged });
+    data = writeThreadGroupsToData(data);
+    return data;
   }
 
   // threads as item subworkflows //
@@ -766,13 +759,15 @@ function writeThreadGroupsToData(data) {
     if (!value[key]) {
       continue;
     }
-    patch[key] = sortThreadsByLatest(value[key]).map(stamp);
+    patch[key] = keepIdentity(value[key], sortThreadsByLatest(value[key]).map(stamp));
     const exhausted = !!(parked[group] && parked[group].exhausted) ||
       (status === STATUS.READY && !!paging[group] && paging[group].has_more === false);
-    groups[group] = { exhausted };
+    groups[group] = keepIdentity(parked[group], { exhausted });
   }
   const exhausted = !!(groups[THREAD_GROUP.ALL] && groups[THREAD_GROUP.ALL].exhausted);
-  return { ...data, groups, exhausted, value: { ...value, ...patch } };
+  const stamped = mergeShallow(value, patch);
+  data = mergeShallow(data, { groups: keepIdentity(data.groups, groups), exhausted, value: stamped });
+  return data;
 }
 
 mixinThreadOperations(History.prototype);

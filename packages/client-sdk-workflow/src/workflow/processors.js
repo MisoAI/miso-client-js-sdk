@@ -1,4 +1,4 @@
-import { trimObj, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
+import { trimObj, isPlainObject, mergeShallow, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
 import { STATUS, ROLE, EVENT_TYPE, REQUEST_TYPE, QUESTION_SOURCE, isPerformanceEventType, isProductRole } from '../constants.js';
 import { fields } from '../actor/index.js';
 
@@ -82,18 +82,6 @@ export function getRevision(data) {
   return data && data.value && data.value.revision;
 }
 
-export function writeRequestFromPreviousData(data, oldData) {
-  // patch request in case user call updateData() without request object in custom data scenario
-  if (!data || !data.value || data.request || !oldData || !oldData.request) {
-    return data;
-  }
-  const { request } = oldData;
-  return {
-    ...data,
-    request,
-  };
-}
-
 // whether the data shows an answer still on its way: requested but not
 // arrived yet, or arrived but still being generated
 export function isAnswerPending(data) {
@@ -105,10 +93,13 @@ export function isAnswerPending(data) {
     (status === STATUS.READY && (!!ongoing || (!!value && value.finished === false)));
 }
 
+// the status and ongoing flag of the incoming data, stated even when
+// undefined, so the merge never carries them over from the current data;
+// the original data may override the status
 export function writeDataStatus(data) {
   const status = getStatus(data);
   const ongoing = status === STATUS.READY ? data.ongoing : undefined;
-  return trimObj({ status, ongoing, ...data }); // let orinigal data override status and ongoing
+  return { status, ...data, ongoing };
 }
 
 function getStatus(data) {
@@ -161,6 +152,18 @@ export function writeKeywordsToData(data) {
 // an unfinished answer keeps the ongoing flag on, so views (e.g. a
 // typewriter) treat the content as still streaming. Only a ready answer
 // streams: an erroneous one has stopped for good
+// An answer is ready once its content arrives, told by the answer stage: a
+// value without one — the head response, carrying the question id (and the
+// like) only — is still loading. Callers of updateData() with answer data
+// are expected to pass the answer stage along with the answer.
+export function writeStatusFromAnswerStage(data) {
+  const { status, value } = data;
+  if (status !== STATUS.READY || value.answer_stage) {
+    return data;
+  }
+  return { ...data, status: STATUS.LOADING, ongoing: undefined };
+}
+
 export function writeOngoingFromFinished(data) {
   const { value, status } = data;
   if (!value || value.finished !== false || status !== STATUS.READY) {
@@ -212,7 +215,7 @@ export function writeMisoIdAsRootMisoId(data) {
 }
 
 export function concatItemsFromMoreResponse(newData, oldData, { role = ROLE.PRODUCTS } = {}) {
-  if (!newData.value) {
+  if (newData.status === STATUS.LOADING) {
     return oldData;
   }
   const { [role]: oldProducts = [], facet_counts, total, root_miso_id } = oldData.value;
@@ -333,23 +336,35 @@ export function writeMetadataToData(data, metadata) {
   if (!data) {
     return data;
   }
-  return trimObj({ ...data, metadata: Object.keys(metadata).length ? metadata : undefined });
+  if (!Object.keys(metadata).length) {
+    const { metadata: _, ...rest } = data;
+    return rest;
+  }
+  return { ...data, metadata };
+}
+
+// merge the new data's value over the old one's, shallowly — when both are
+// plain objects: an array or a primitive value replaces the old one as is
+export function mergeValue(data, oldData) {
+  const oldValue = oldData && oldData.value;
+  if (!isPlainObject(data.value) || !isPlainObject(oldValue)) {
+    return data;
+  }
+  const value = mergeShallow(oldValue, data.value);
+  if (value === data.value) {
+    return data;
+  }
+  return { ...data, value };
 }
 
 // merge the new data's metadata over the old one's: the metadata accumulates
 // within a session (the caller sees to the session)
 export function mergeMetadata(data, oldData) {
-  const oldMetadata = oldData && oldData.metadata;
-  if (!oldMetadata) {
+  const metadata = mergeShallow(oldData && oldData.metadata, data.metadata);
+  if (metadata === data.metadata) {
     return data;
   }
-  return {
-    ...data,
-    metadata: {
-      ...oldMetadata,
-      ...data.metadata,
-    },
-  };
+  return { ...data, metadata };
 }
 
 // interactions //

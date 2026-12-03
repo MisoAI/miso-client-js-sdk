@@ -1,6 +1,6 @@
 /** @module workflow */
 
-import { trimObj, uuidv4, mergeInteractions, API } from '@miso.ai/commons';
+import { trimObj, uuidv4, mergeShallow, mergeInteractions, API } from '@miso.ai/commons';
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
 import { getThreadRequest, ThreadOperations, mixinThreadOperationSupport } from './thread-operations.js';
@@ -746,16 +746,16 @@ class Conversation extends Workflow {
     }
   }
 
-  _mergeData(data, oldData) {
-    data = super._mergeData(data, oldData);
-    if (data.action) {
-      return this._mergePatch(data, oldData);
+  _mergeData(input, data, oldData) {
+    data = super._mergeData(input, data, oldData);
+    if (input.action) {
+      return this._mergePatch(input, data, oldData);
     }
-    const type = data.request && data.request.type;
+    const type = input.request && input.request.type;
     if (type === REQUEST_TYPE.ANSWERS) {
       data = mergeAnswersDataFromResponse(data, oldData);
     } else if (type === REQUEST_TYPE.MORE) {
-      data = mergeOlderMessagesFromResponse(data, oldData);
+      data = mergeOlderMessagesFromResponse(input, data, oldData);
     }
     return data;
   }
@@ -767,39 +767,32 @@ class Conversation extends Workflow {
   // (mergeMessages) — a live message's streamed value updates its record
   // only while on display (a late value never lands in another thread),
   // while the other patches' messages join at the end
-  _mergePatch(data, oldData) {
+  _mergePatch({ action }, data, oldData) {
     if (!oldData || !oldData.value) {
       return data;
     }
-    const { action, value = {} } = data;
+    const { value: patch = {} } = data;
     const oldValue = oldData.value;
-    const messages = value.messages ? mergeMessages(oldValue.messages || [], { upsert: value.messages }, {
-      merge: (message, patch) => ({ ...message, ...patch }),
+    const messages = patch.messages ? mergeMessages(oldValue.messages || [], { upsert: patch.messages }, {
+      merge: mergeShallow,
       within: () => action.name !== 'patch-live-message',
     }) : oldValue.messages;
-    return {
-      ...oldData,
-      action,
-      metadata: data.metadata,
-      value: {
-        ...oldValue,
-        ...(value.thread ? { thread: value.thread } : {}),
-        messages,
-      },
-    };
+    const thread = patch.thread || oldValue.thread;
+    const value = mergeShallow(oldValue, { thread, messages });
+    return mergeShallow(oldData, { metadata: data.metadata, value });
   }
 
-  _postUpdateData(merged, data, oldData) {
-    super._postUpdateData(merged, data, oldData);
+  _postUpdateData(input, data, oldData) {
+    super._postUpdateData(input, data, oldData);
     // a page response may bring answer contents to fetch — and only a page
     // response: the answers request's own loading commit lands here before
     // the request is served, so checking on it would re-issue the request
-    const type = !data.action && data.request && data.request.type;
+    const type = !input.action && input.request && input.request.type;
     if (type === REQUEST_TYPE.THREAD || type === REQUEST_TYPE.MORE) {
       this._requestAnswersIfNecessary();
     }
     // propagate the committed records into the message item subworkflows
-    this._dispatchDataToMessageWorkflows(merged);
+    this._dispatchDataToMessageWorkflows(data);
   }
 
   // messages as item subworkflows //

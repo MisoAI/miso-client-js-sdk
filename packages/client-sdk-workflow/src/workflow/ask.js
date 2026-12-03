@@ -136,8 +136,8 @@ class Ask extends AnswerBasedWorkflow {
   }
 
   // data //
-  _postUpdateData(merged, data, oldData) {
-    super._postUpdateData(merged, data, oldData);
+  _postUpdateData(input, data, oldData) {
+    super._postUpdateData(input, data, oldData);
     this._triggerSuggestionsRefreshIfNecessary();
   }
 

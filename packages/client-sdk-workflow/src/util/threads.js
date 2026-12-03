@@ -6,7 +6,8 @@
  * response-shape fallbacks live at the API boundary (`processResponse()` in
  * source.js), so only canonical fields are ever read.
  */
-import { THREAD_GROUP, THREAD_OPERATION } from '../constants.js';
+import { mergeShallow } from '@miso.ai/commons';
+import { STATUS, THREAD_GROUP, THREAD_OPERATION } from '../constants.js';
 import { mergeItems } from './items.js';
 
 /**
@@ -17,8 +18,9 @@ import { mergeItems } from './items.js';
  * placeholder record carries a `placeholder_id` in place of a thread id.)
  */
 export function settlePlaceholder(placeholder, threadId) {
-  const { placeholder: _placeholder, placeholder_id: _placeholderId, ...thread } = placeholder;
-  return { ...thread, thread_id: threadId };
+  // the placeholder fields are cleared as undefined rather than left out, so
+  // a record merging the settled one in clears them too
+  return { ...placeholder, placeholder: undefined, placeholder_id: undefined, thread_id: threadId };
 }
 
 /**
@@ -347,21 +349,19 @@ export function normalizeAnswersValue(value) {
  * unsettled messages start a fresh stream of their own.
  */
 export function mergeAnswersDataFromResponse(newData, oldData) {
-  if (newData.error) {
-    return writeAnswersErrorToMessages(oldData, newData.error);
-  }
-  if (!newData.value) {
-    return oldData;
+  switch (newData.status) {
+    case STATUS.ERRONEOUS:
+      return writeAnswersErrorToMessages(oldData, newData.error);
+    case STATUS.LOADING:
+      return oldData;
   }
   const oldValue = (oldData && oldData.value) || {};
   const messages = mergeAnswersIntoMessages(oldValue.messages || [], newData.value.messages || []);
-  return {
-    ...newData,
-    // the paging exhaustion rides along, which an answers batch knows
-    // nothing about
-    exhausted: !!(oldData && oldData.exhausted),
-    value: { ...oldValue, messages },
-  };
+  const value = mergeShallow(oldValue, { messages });
+  // the paging exhaustion rides along, which an answers batch knows nothing
+  // about
+  const exhausted = !!(oldData && oldData.exhausted);
+  return mergeShallow(newData, { exhausted, value });
 }
 
 /**
@@ -373,23 +373,24 @@ export function mergeAnswersDataFromResponse(newData, oldData) {
  * request's loading commit) keeps the current data on display. The page
  * was requested against the messages on display (`after` = the oldest
  * displayed question id): if the display has moved on and the cursor no
- * longer lines up, the stale page is dropped.
+ * longer lines up, the stale page is dropped. The input is the data's
+ * { action, request }, the request carrying the page cursor.
  */
-export function mergeOlderMessagesFromResponse(newData, oldData) {
-  if (!newData.value) {
-    // the more request's loading commit keeps the current data on display;
-    // a failed page (retries spent) additionally parks the paging as
-    // exhausted — with the ready status retained, the trigger would re-arm
-    // and refire into the same failure — recovered by reloading the thread
-    if (newData.error && oldData && oldData.value) {
-      return { ...oldData, exhausted: true };
-    }
-    return oldData;
+export function mergeOlderMessagesFromResponse({ request }, newData, oldData) {
+  switch (newData.status) {
+    case STATUS.ERRONEOUS:
+      // a failed page (retries spent) parks the paging as exhausted — with
+      // the ready status retained, the trigger would re-arm and refire into
+      // the same failure — recovered by reloading the thread
+      return oldData && oldData.value ? mergeShallow(oldData, { exhausted: true }) : oldData;
+    case STATUS.LOADING:
+      // the more request's loading commit keeps the current data on display
+      return oldData;
   }
   const oldValue = (oldData && oldData.value) || {};
   const oldMessages = oldValue.messages || [];
   const first = oldMessages[0];
-  const { after } = (newData.request && newData.request.payload) || {};
+  const { after } = (request && request.payload) || {};
   if (!first || first.question_id !== after) {
     return oldData;
   }
@@ -397,16 +398,11 @@ export function mergeOlderMessagesFromResponse(newData, oldData) {
   // displayed record (and its answer content) stays
   const displayed = new Set(oldMessages.map(message => message.question_id));
   const fresh = (newData.value.messages || []).filter(message => !displayed.has(message.question_id));
-  return {
-    ...newData,
-    // the page may bring the exhaustion (has_more: false)
-    exhausted: !!newData.exhausted || !!(oldData && oldData.exhausted),
-    value: {
-      ...oldValue,
-      has_more: newData.value.has_more,
-      messages: mergeMessages(oldMessages, { upsert: fresh }, { position: 'start' }),
-    },
-  };
+  const messages = mergeMessages(oldMessages, { upsert: fresh }, { position: 'start' });
+  const value = mergeShallow(oldValue, { has_more: newData.value.has_more, messages });
+  // the page may bring the exhaustion (has_more: false)
+  const exhausted = !!newData.exhausted || !!(oldData && oldData.exhausted);
+  return mergeShallow(newData, { exhausted, value });
 }
 
 /**

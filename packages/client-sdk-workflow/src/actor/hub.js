@@ -15,14 +15,14 @@ export default class Hub {
 
   update(name, state, options = {}) {
     this._states[name] = Object.freeze(state);
-    const event = Object.freeze({ action: 'update', name, state, ...options });
+    const event = Object.freeze({ type: 'update', name, state, ...options });
     // callback after update, before emit
     if (typeof this._options.onUpdate === 'function') {
       this._options.onUpdate(event);
     }
     // emit
     if (!options.silent) {
-      this._events.emit(name, state, { ...options, action: 'update' });
+      this._events.emit(name, state, { ...options, type: 'update' });
     }
     // callback after emit
     if (typeof this._options.onEmit === 'function') {
@@ -31,13 +31,13 @@ export default class Hub {
   }
 
   trigger(name, state) {
-    const event = Object.freeze({ action: 'trigger', name, state });
+    const event = Object.freeze({ type: 'trigger', name, state });
     // callback before emit
     if (typeof this._options.onUpdate === 'function') {
       this._options.onUpdate(event);
     }
     // emit
-    this._events.emit(name, state, { action: 'trigger' });
+    this._events.emit(name, state, { type: 'trigger' });
     // callback after emit
     if (typeof this._options.onEmit === 'function') {
       this._options.onEmit(event);

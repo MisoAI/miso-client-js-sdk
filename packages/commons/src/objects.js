@@ -22,6 +22,69 @@ export function trimObj(obj) {
 }
 
 /**
+ * Return true if value is a plain object: an object that is not an array.
+ */
+export function isPlainObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Return true if the two arrays have the same items, or the two objects the
+ * same properties, compared by identity. An absent property equals one with
+ * an undefined value.
+ */
+export function shallowEquals(a, b) {
+  if (a === b) {
+    return true;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => item === b[i]);
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) {
+    return false;
+  }
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (a[k] !== b[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Return the old array or object itself if the next one is shallowly equal
+ * to it, the next one otherwise: a derived array or object keeps its
+ * identity when nothing in it changes.
+ */
+export function keepIdentity(old, next) {
+  return shallowEquals(old, next) ? old : next;
+}
+
+/**
+ * Shallow-merge the patch over the base, keeping identities for a
+ * reactive-friendly outcome: return the base itself if the merge changes
+ * nothing, the patch itself if the merge equals it, and a new object only
+ * otherwise. A property patched as undefined is cleared. An undefined base
+ * or patch leaves the other as is.
+ */
+export function mergeShallow(base, patch) {
+  if (patch === undefined || patch === base) {
+    return base;
+  }
+  if (base === undefined) {
+    return patch;
+  }
+  const merged = { ...base, ...patch };
+  if (shallowEquals(merged, base)) {
+    return base;
+  }
+  if (shallowEquals(merged, patch)) {
+    return patch;
+  }
+  return merged;
+}
+
+/**
  * Return true if value is undefined or null.
  */
 export function isNullLike(value) {

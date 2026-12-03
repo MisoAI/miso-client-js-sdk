@@ -57,4 +57,26 @@ test('hybrid search: the answer section carries the query\'s miso_id over to the
   assert.not.ok(calls.some(call => call.includes('m-query')));
 });
 
+test('hybrid search: the answer section takes the question id in, not the search data', async () => {
+  const { client } = createClient();
+  client.api.ask.search = async (payload) => {
+    if (!payload.question_id) {
+      return { miso_id: 'm-query', question_id: 'q1', products: [{ product_id: 'p1' }], total: 1 };
+    }
+    return (async function* () {
+      yield { question_id: 'q1', answer_stage: 'finished', answer: 'Answer', finished: true };
+    })();
+  };
+  const hybridSearch = client.workflows.hybridSearch;
+  const answer = hybridSearch._answer;
+
+  hybridSearch.query({ q: 'miso' });
+  await tick();
+
+  assert.is(answer.questionId, 'q1');
+  const { value } = answer.states.data;
+  assert.is(value.products, undefined);
+  assert.is(value.total, undefined);
+});
+
 test.run();

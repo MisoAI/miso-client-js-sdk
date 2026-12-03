@@ -242,12 +242,16 @@ test('conversation: a patch takes effect past an answers merge', async () => {
   const { client } = createClient();
   const { conversation } = client.workflows;
 
+  const events = [];
+  conversation.on('data', event => events.push(event));
+
   conversation.load('t1');
   await tick();
 
-  // the committed data carries the latest response's own request
+  // the request is not kept in the committed data, but rides the data event
   const data = conversation.states.data;
-  assert.is(data.request.type, REQUEST_TYPE.ANSWERS);
+  assert.is(data.request, undefined);
+  assert.is(events[events.length - 1].request.type, REQUEST_TYPE.ANSWERS);
 
   // a patch carries its change only, and names itself, so it is not routed
   // as an answers response but merged into the data on display
@@ -1147,6 +1151,7 @@ test('conversation: unfinished answers are polled until finished', async () => {
         question_id,
         question: `Question of ${question_id}`,
         answer: finished ? 'The full answer.' : 'The partial an',
+        answer_stage: 'answer',
         finished,
       }));
     },
@@ -1182,6 +1187,7 @@ test('conversation: a new unsettled message is picked up by the running poll', a
         question_id,
         question: `Question of ${question_id}`,
         answer: 'partial',
+        answer_stage: 'answer',
         finished: false,
       }));
     },

@@ -1,6 +1,6 @@
 /** @module workflow */
 
-import { asArray, trimObj, mergeInteractions } from '@miso.ai/commons';
+import { asArray, trimObj, mergeShallow, mergeInteractions } from '@miso.ai/commons';
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
 import { STATUS, ROLE, WORKFLOW_CONFIGURABLE, REQUEST_TYPE } from '../constants.js';
@@ -265,19 +265,19 @@ class SearchBasedWorkflow extends Workflow {
     return data;
   }
 
-  _postUpdateData(merged, data, oldData) {
-    super._postUpdateData(merged, data, oldData);
+  _postUpdateData(input, data, oldData) {
+    super._postUpdateData(input, data, oldData);
     // update URL if autoQuery.updateUrl is not false
-    updateQueryParametersInUrl.call(this, merged);
+    updateQueryParametersInUrl.call(this, data);
   }
 
-  _mergeData(data, oldData) {
-    data = super._mergeData(data, oldData);
-    return this._appendResultsFromMoreRequest(data);
+  _mergeData(input, data, oldData) {
+    data = super._mergeData(input, data, oldData);
+    data = this._appendResultsFromMoreRequest(input, data);
+    return data;
   }
 
-  _appendResultsFromMoreRequest(data) {
-    const { request } = data;
+  _appendResultsFromMoreRequest({ request }, data) {
     if (!request) {
       return data; // the initial state
     }
@@ -286,7 +286,7 @@ class SearchBasedWorkflow extends Workflow {
       return writeMisoIdAsRootMisoId(data); // not from "more" request
     }
     const currentData = this._hub.states[fields.data()];
-    if (data.error) {
+    if (data.status === STATUS.ERRONEOUS) {
       // a failed page (retries spent — see MORE_REQUEST_OPTIONS): keep the
       // current results on display — back at ready status, since the more
       // request's loading commit holds the results but stamps `loading` —
@@ -296,11 +296,7 @@ class SearchBasedWorkflow extends Workflow {
       // disarmed, with the results only accidentally still in the DOM.
       // The next query or refine starts a fresh session anyway
       if (currentData && currentData.value) {
-        return {
-          ...currentData,
-          status: STATUS.READY,
-          exhausted: true,
-        };
+        return mergeShallow(currentData, { status: STATUS.READY, exhausted: true });
       }
       return currentData || data;
     }

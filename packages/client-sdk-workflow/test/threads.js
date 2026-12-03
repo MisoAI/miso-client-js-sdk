@@ -90,7 +90,7 @@ test('mergeAnswersIntoMessages', () => {
 
 test('mergeAnswersDataFromResponse: valueless update keeps current data', () => {
   const oldData = { request: { name: 'threads/t1' }, value: { messages: [] } };
-  assert.is(mergeAnswersDataFromResponse({ request: { type: 'answers' } }, oldData), oldData);
+  assert.is(mergeAnswersDataFromResponse({ status: 'loading' }, oldData), oldData);
 });
 
 test('mergeAnswersDataFromResponse: merges into the head data', () => {
@@ -119,8 +119,7 @@ test('mergeOlderMessagesFromResponse: prepends the page', () => {
     exhausted: true,
     value: { messages: [{ question_id: 'q1' }] },
   };
-  const merged = mergeOlderMessagesFromResponse(newData, oldData);
-  assert.is(merged.request, newData.request);
+  const merged = mergeOlderMessagesFromResponse({ request: newData.request }, newData, oldData);
   assert.is(merged.exhausted, true);
   assert.equal(merged.value.messages, [{ question_id: 'q1' }, { question_id: 'q2' }]);
 });

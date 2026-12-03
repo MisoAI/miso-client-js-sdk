@@ -20,32 +20,32 @@ export default class HybridSearchAnswer extends AnswerBasedWorkflow {
 
   _initSession() {} // no reset here, will manually reset later
 
-  _doLoading(data) {
+  _doLoading(input, data) {
     const { session } = this;
-    this.updateData({ ...data, session });
+    this.updateData({ ...data, ...input, session });
   }
 
-  _queryWithQuestionId(data) {
-    const { session } = this;
-    const { request, value } = data;
-    this.updateData({ ...data, session });
-    // start query with question_id
-    const { question_id } = value;
-    if (!question_id) {
+  // Start polling the answer of the question the search response names: the
+  // request (input) is the search query's, carrying the search response's
+  // miso_id, with which the answer section reports — the polled answers
+  // carry none (writeMisoIdFromRequest). The search data itself is not the
+  // answer section's: only the question id is taken in.
+  _queryWithQuestionId(input, questionId) {
+    if (!questionId) {
       return;
     }
+    const { session } = this;
+    const { request } = input;
+    this._writeQuestionId(questionId);
     // forge the request
     const payload = {
       ...request.payload,
-      question_id,
+      question_id: questionId,
     };
     if (payload.metadata.page !== undefined) {
       delete payload.metadata.page;
     }
-    // the answer section reports with the query's miso_id: carried by the
-    // request, as the polled answers carry none (writeMisoIdFromRequest)
-    const { miso_id } = value;
-    this._hub.update(fields.request(), { ...request, payload, miso_id, session });
+    this._hub.update(fields.request(), { ...request, payload, session });
   }
 
   // data //

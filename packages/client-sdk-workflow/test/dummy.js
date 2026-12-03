@@ -22,6 +22,7 @@ export const answersOf = question_ids => question_ids.map(question_id => ({
   question_id,
   question: `Question of ${question_id}`,
   answer: `Answer of ${question_id}`,
+  answer_stage: 'answer',
 }));
 
 export function createClient({
@@ -139,6 +140,7 @@ export function createClient({
             question_id,
             question: payload.question,
             answer: `Answer of ${payload.question}`,
+            answer_stage: 'answer',
             finished: true,
             sources: [],
           };

@@ -162,18 +162,11 @@ class MessageItem extends AnswerBasedWorkflow {
   }
 
   // data //
-  // a record is committed in whole — pushed by the conversation workflow, or
-  // streamed by the posting; there is no head-response distinction to
-  // dispatch on
-  _shallHandleAsHeadResponse() {
-    return false;
-  }
-
   _defaultProcessData(data, oldData) {
     data = super._defaultProcessData(data, oldData);
     data = writePostedMessageToData(data);
     data = writeErrorToMessage(data);
-    data = writeStatusFromAnswer(data);
+    data = writeStatusFromError(data);
     return data;
   }
 
@@ -236,8 +229,8 @@ class MessageItem extends AnswerBasedWorkflow {
 // keywords in the search-based workflow): the streamed responses carry the
 // answer content only, so a value replacing the previous one wholesale would
 // drop the question and identity fields (question, placeholder_id, live)
-// between commits — runs after the base pass, which carries the request
-// onto commits missing one
+// between commits — every commit of a live message is the posting's own
+// (its loading commit, then the streamed responses), each with the request
 function writePostedMessageToData(data) {
   const { request, value } = data;
   const { message } = request || {};
@@ -250,7 +243,7 @@ function writePostedMessageToData(data) {
 // a live message whose posting or answer polling failed for good: the
 // failure becomes the record's `error` mark, as the conversation's failed
 // answers request marks a loaded message — so the item presents as
-// erroneous (writeStatusFromAnswer) rather than loading on, and the
+// erroneous (writeStatusFromError) rather than loading on, and the
 // conversation's follow folds the mark into its record (releasing the
 // composer, ending the follow)
 function writeErrorToMessage(data) {
@@ -263,22 +256,17 @@ function writeErrorToMessage(data) {
 
 // a record settled by a failed content fetch (the `error` mark) presents as
 // erroneous, showing the item's visible-when notice — whether or not part of
-// its answer had arrived before the failure; a record whose answer body has
-// not arrived presents as loading — the standard status mark, carried onto
-// the <miso-message-item> element by the container layout — while the
-// conversation's answers request fetches the content
-function writeStatusFromAnswer(data) {
+// its answer had arrived before the failure. (A record whose answer body has
+// not arrived presents as loading by the answer-based status pass — a record
+// carries the answer stage along with the answer — the standard status mark,
+// carried onto the <miso-message-item> element by the container layout,
+// while the conversation's answers request fetches the content.)
+function writeStatusFromError(data) {
   const { value } = data;
-  if (!value) {
+  if (!value || !value.error) {
     return data;
   }
-  if (value.error) {
-    return trimObj({ ...data, status: STATUS.ERRONEOUS, ongoing: undefined });
-  }
-  if (value.answer === undefined) {
-    return trimObj({ ...data, status: STATUS.LOADING, ongoing: undefined });
-  }
-  return data;
+  return { ...data, status: STATUS.ERRONEOUS, ongoing: undefined };
 }
 
 export default MessageItem;
