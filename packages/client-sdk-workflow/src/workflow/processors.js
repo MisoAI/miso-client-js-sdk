@@ -110,25 +110,6 @@ function getStatus(data) {
   return error ? STATUS.ERRONEOUS : value ? STATUS.READY : request ? STATUS.LOADING : STATUS.INITIAL;
 }
 
-// Fill in the miso_id from the request, for a response without one: a
-// request forged off an earlier response carries that response's miso_id
-// (e.g. the hybrid search answer section's polling, off the query's search
-// response — the polled answers carry none)
-export function writeMisoIdFromRequest(data) {
-  const { request, value } = data;
-  const miso_id = request && request.miso_id;
-  if (!miso_id || !value || value.miso_id) {
-    return data;
-  }
-  return {
-    ...data,
-    value: {
-      ...value,
-      miso_id,
-    },
-  };
-}
-
 export function writeKeywordsToData(data) {
   const { request, value } = data;
   // we still want the value in loading status

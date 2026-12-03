@@ -53,7 +53,7 @@ test('hybrid search: the answer section carries the query\'s miso_id over to the
   const { value } = answer.states.data;
   assert.is(value.answer, 'Answer');
   assert.is(value.miso_id, 'm-query');
-  // the miso_id rides the request to the data, not the request payload
+  // the miso_id is the answer section's data, not part of the request payload
   assert.not.ok(calls.some(call => call.includes('m-query')));
 });
 

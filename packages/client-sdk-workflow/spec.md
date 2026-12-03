@@ -97,7 +97,7 @@ Every `_mergeData` override calls `super._mergeData()` first, so "leaving the de
 These stay on the default path, with a pass on top:
 
 - **Search-based, non-more responses:** `writeMisoIdAsRootMisoId`.
-- **HybridSearch:** `carryOverQuestionIdToData`. Before the merge, it also forwards the incoming data to the answer section: the loading commit through `_doLoading(input, data)`. A ready response is not forwarded as data: `_queryWithQuestionId(input, questionId)` takes the question id only and sends the polling request, its request carrying the search response's `miso_id`.
+- **HybridSearch:** `carryOverQuestionIdToData`. Before the merge, it also forwards the incoming data to the answer section: the loading commit through `_doLoading(input, data)`. A ready response is not forwarded as data: `_queryWithQuestionId(input, questionId, misoId)` takes the question id and the search response's `miso_id` only. It commits `{ value: { miso_id } }` to the answer section through `updateData()` (a loading update, with no `answer_stage`), then sends the polling request. The polled answers carry no `miso_id`, so the default merge carries it over.
 
 ### Default merge only
 

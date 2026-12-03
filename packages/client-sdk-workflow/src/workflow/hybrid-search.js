@@ -145,10 +145,10 @@ class HybridSearch extends SearchBasedWorkflow {
         break;
       case STATUS.READY: {
         // start a query with retrieved question ID, if any: the answer
-        // section's request is forged off the search query's, carrying the
-        // search response's miso_id along
+        // section's request is forged off the search query's, and it reports
+        // with the search response's miso_id
         const { question_id, miso_id } = data.value;
-        this._answer._queryWithQuestionId({ request: { ...request, miso_id } }, question_id);
+        this._answer._queryWithQuestionId(input, question_id, miso_id);
         break;
       }
     }
