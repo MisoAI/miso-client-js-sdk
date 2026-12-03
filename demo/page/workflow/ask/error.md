@@ -15,8 +15,8 @@ misocmd.push(async () => {
   const workflow = client.ui.ask;
   workflow.useApi(false);
   const api = window.doggoganger.buildApi();
-  workflow.on('request', async ({ session, payload }) => {
-    const { question_id } = await api.ask.questions(payload);
+  workflow.on('request', async ({ session, request }) => {
+    const { question_id } = await api.ask.questions(request.payload);
     const start = Date.now();
     let intervalId;
     intervalId = setInterval(async () => {
@@ -24,12 +24,12 @@ misocmd.push(async () => {
       if (elapsed > 5000) {
         clearInterval(intervalId);
         const error = new Error(`Emulated timeout: ${elapsed / 1000} seconds`);
-        workflow.updateData({ session, error });
+        workflow.updateData({ session, request, error });
         return;
       }
       const value = await api.ask.answer(question_id);
       value.finished && clearInterval(intervalId);
-      workflow.updateData({ session, value });
+      workflow.updateData({ session, request, value });
     }, 1000);
   });
   await client.ui.ready;

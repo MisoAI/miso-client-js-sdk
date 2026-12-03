@@ -10,8 +10,9 @@ Every piece of data, whether an API response, a request's loading commit, a loca
 2. **Processing** (`_defaultProcessData()`, then the custom `dataProcessor` passes). Fields derived from the incoming data alone: status, metadata, keywords, exhaustion, and so on. Processors see the full incoming data, including `action` and `request`, and the current data as `oldData`. Each piece of data runs through the processors exactly once.
 3. **Input extraction** (`_updateData()`). `action` and `request` are taken off the data as the **input** of this run.
 4. **Merge** (`_mergeData(input, data, oldData)`). The processed data merges into the current data (see [Merge policy](#merge-policy)). Returning `oldData` itself means nothing changed: nothing is committed, and the pipeline stops here.
-5. **Commit** (`_updateDataInHub(input, data)`). `hub.update(fields.data(), data, input)`.
-6. **Post-commit** (`_postUpdateData(input, data, oldData)`). Side effects off the committed data, such as URL updates or propagation into item subworkflows.
+5. **Pending-request bookkeeping** (`_trackPendingRequest(input, data, merged)`). Runs whether or not the merge commits anything. See [Pending requests](#pending-requests).
+6. **Commit** (`_updateDataInHub(input, data)`). `hub.update(fields.data(), data, input)`.
+7. **Post-commit** (`_postUpdateData(input, data, oldData)`). Side effects off the committed data, such as URL updates or propagation into item subworkflows.
 
 ## Input
 
@@ -23,6 +24,17 @@ The input is `{ action, request }`, with absent keys left out.
 The input means something to the current run only, so it is **never kept in the data layer**. It is passed to `_mergeData`, `_updateDataInHub` and `_postUpdateData`, and rides the data event as the hub update's options: hub listeners receive it in the meta (the hub's own field is `type`: `'update'` or `'trigger'`), and the workflow's `data` event carries `action` and `request` alongside the data. Nothing may read a previous request back from the data layer.
 
 Methods that take the input don't need to fold it back into the data shape: `(input, data)` or `(input, questionId)` signatures are fine.
+
+## Pending requests
+
+The workflow tracks its pending requests itself, off the data pipeline, never by asking the data actor: with custom data (`useApi(false)`, the integrator serving requests through `updateData()`), the actor knows nothing of them. The tracking lives in the session context, so a new session drops it.
+
+- A request's **loading commit** (input `request`, incoming status `loading`, no `value`) registers it as pending.
+- A **response** to it (input `request`) settles it when `_isRequestSettled(input, data, merged)` holds: by default, the incoming data is neither `loading` nor `ongoing`. Conversation's answers request settles only when it fails or the merged data has no unsettled message left, since the polling streams on until then.
+- A response's `request` is matched to the pending one by identity. The request object is frozen at creation and never copied on its way through the hub and the data actor (the hub's `request` field carries `{ session, request }`), so the data actor's responses carry the very object. The workflow's `request` event carries it as is, as `{ request, session }` (the shape `updateData()` takes), so a custom data source passes it back the same way. A response without its request, or with a copy, never settles the pending one.
+- `_isPending(predicate)` asks whether a request of the current session matching the predicate is pending (e.g. one more page at a time).
+
+Requests without a loading commit (thread operations, the hybrid search answer section's forged polling request) are not tracked.
 
 ## Merge policy
 

@@ -157,12 +157,12 @@ export class ThreadOperationSupport {
     // no loading commit, no api option merging; the response carries no data
     // (_onResponse), the operation rides the request
     const payload = toPayload(operation);
-    this._hub.update(fields.request(), {
+    const request = Object.freeze({
       ...threadRequest(kebabToSnake(operation.type), payload),
       operation,
       type: REQUEST_TYPE.THREADS,
-      session: this.session,
     });
+    this._hub.update(fields.request(), { session: this.session, request });
   }
 
   // an operation failed: take it back here — the operation itself says

@@ -184,8 +184,8 @@ class Conversation extends Workflow {
     if (id) {
       return id;
     }
-    const request = this._hub.states[fields.request()];
-    return (request && request.session === this.session && request.threadId) || undefined;
+    const { session, request } = this._hub.states[fields.request()] || {};
+    return (session === this.session && request.threadId) || undefined;
   }
 
   /**
@@ -276,7 +276,7 @@ class Conversation extends Workflow {
     // one page at a time: the trigger can re-arm while a page is being
     // served, since a more request keeps the current messages — and their
     // ready status — on display
-    if (this._data.isServing(request => request.type === REQUEST_TYPE.MORE && request.session === this.session)) {
+    if (this._isPending(request => request.type === REQUEST_TYPE.MORE)) {
       return;
     }
     // hold while the displayed messages still load their contents: their
@@ -700,8 +700,9 @@ class Conversation extends Workflow {
   _request(options = {}) {
     this._writeRequestTimeToSession(Date.now(), options);
     const { session } = this;
-    this.updateData({ session, request: options });
-    this._hub.update(fields.request(), { ...options, session });
+    const request = Object.freeze(options);
+    this.updateData({ session, request });
+    this._hub.update(fields.request(), { session, request });
   }
 
   _writeRequestTimeToSession(timestamp, options = {}) {
@@ -744,6 +745,16 @@ class Conversation extends Workflow {
       default:
         return data;
     }
+  }
+
+  // the answers polling streams on until no message is left unsettled, or
+  // it fails for good: an answers response settles the request only when
+  // the merged data has nothing left to poll
+  _isRequestSettled(input, data, merged) {
+    if (input.request.type === REQUEST_TYPE.ANSWERS && data.status === STATUS.READY) {
+      return !getUnsettledQuestionIds(merged && merged.value).length;
+    }
+    return super._isRequestSettled(input, data, merged);
   }
 
   _mergeData(input, data, oldData) {
@@ -906,13 +917,13 @@ class Conversation extends Workflow {
   // polls and new ones (e.g. further pages, later) are picked up — an
   // unfinished answer is re-polled regardless of how the panel got here
   // (posted in this session, or reloaded mid-generation) — until nothing is
-  // left, ending the stream; asking the actor whether an answers request of
-  // this session is still being served tells a running poll from a settled
-  // one, so a later unsettled batch starts a new one.
+  // left, ending the stream; whether an answers request of this session is
+  // still pending (see _isRequestSettled) tells a running poll from a
+  // settled one, so a later unsettled batch starts a new one.
   // The actor supplies the abort on new session; the api-layer polling
   // drops a late, outdated response.
   _requestAnswersIfNecessary() {
-    if (this._data.isServing(request => request.type === REQUEST_TYPE.ANSWERS && request.session === this.session)) {
+    if (this._isPending(request => request.type === REQUEST_TYPE.ANSWERS)) {
       return; // the running poll picks up new unsettled messages by itself
     }
     const data = this._hub.states[fields.data()];

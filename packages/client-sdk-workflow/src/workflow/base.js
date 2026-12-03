@@ -256,9 +256,12 @@ class Workflow extends Component {
   _request(options = {}) {
     this._writeRequestTimeToSession(Date.now(), options);
     const { session } = this;
-    const request = mergeApiOptions(this._options.resolved.api, options);
+    // the request object stays as is from here to its responses: frozen,
+    // and carried alongside the session — { session, request }, the shape
+    // updateData() takes — rather than merged with it
+    const request = Object.freeze(mergeApiOptions(this._options.resolved.api, options));
     this.updateData({ session, request });
-    this._hub.update(fields.request(), { ...request, session });
+    this._hub.update(fields.request(), { session, request });
   }
 
   _writeRequestTimeToSession(timestamp, options) {
@@ -283,7 +286,7 @@ class Workflow extends Component {
    * @param {*} [data.value] - The data value, in the shape of the API response.
    * @param {Object} [data.error] - The error, if the data failed to load.
    * @param {Object} [data.request] - The request the data responds to, if
-   *   any. Like the action, it is meaningful to this update only: it is not
+   *   any: the very `request` object of the `request` event. Like the action, it is meaningful to this update only: it is not
    *   kept in the committed data, but carried by the data event.
    * @param {Object} [data.action] - What produced the update, when it is not
    *   a response: a local patch of the current data names itself here (e.g.
@@ -340,12 +343,76 @@ class Workflow extends Component {
     data = rest;
 
     // merging into the current data
-    data = this._mergeData(input, data, oldData);
-    if (data === oldData) {
+    const merged = this._mergeData(input, data, oldData);
+
+    // bookkeeping of the pending requests, off the incoming data — whether
+    // or not the merge commits anything
+    this._trackPendingRequest(input, data, merged);
+
+    if (merged === oldData) {
       return; // the merge kept the current data as is: nothing to commit
     }
+    data = merged;
     this._updateDataInHub(input, data);
     this._postUpdateData(input, data, oldData);
+  }
+
+  // pending requests //
+  // The workflow keeps track of its pending requests itself, off the data
+  // pipeline, rather than asking the data actor: with custom data (the
+  // actor turned off, the integrator serving the requests through
+  // updateData()), the actor knows nothing of them. A request is pending
+  // from its loading commit (see _request) until a response to it settles
+  // (see _isRequestSettled); the tracking is per session, so a new session
+  // drops it all.
+
+  /**
+   * Whether a request of the current session matching the predicate is
+   * pending: requested, and not settled by its response yet.
+   *
+   * @param {Function} predicate - Receives the request.
+   * @returns {boolean}
+   * @private
+   */
+  _isPending(predicate) {
+    for (const request of this._getPendingRequests(this.session)) {
+      if (predicate(request)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _getPendingRequests(session) {
+    const context = this._getSessionContext(session);
+    return context.pendingRequests || (context.pendingRequests = new Set());
+  }
+
+  _trackPendingRequest(input, data, merged) {
+    const { request } = input;
+    if (!request) {
+      return;
+    }
+    const pendingRequests = this._getPendingRequests(data.session);
+    // the loading commit of a request: no value, no error yet
+    if (data.status === STATUS.LOADING && data.value === undefined) {
+      pendingRequests.add(request);
+      return;
+    }
+    // a response carries the very request object: the data actor hands it
+    // back as is, and so does a custom data source, off the request event
+    if (this._isRequestSettled(input, data, merged)) {
+      pendingRequests.delete(request);
+    }
+  }
+
+  // Whether the incoming data, a response to input.request, settles the
+  // request: by default, a response that is neither loading (e.g. an ask
+  // head response) nor ongoing (a streamed answer still generating).
+  // Subclasses whose responses stream otherwise (e.g. the conversation's
+  // answers polling) tell by the merged data.
+  _isRequestSettled(input, data, merged) {
+    return data.status !== STATUS.LOADING && !data.ongoing;
   }
 
   _defaultProcessData(data, oldData) {

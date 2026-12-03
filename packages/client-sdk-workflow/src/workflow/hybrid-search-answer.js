@@ -46,7 +46,7 @@ export default class HybridSearchAnswer extends AnswerBasedWorkflow {
       metadata,
       question_id: questionId,
     };
-    this._hub.update(fields.request(), { ...request, payload, session });
+    this._hub.update(fields.request(), { session, request: Object.freeze({ ...request, payload }) });
   }
 
   // data //

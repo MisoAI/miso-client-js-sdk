@@ -500,7 +500,7 @@ test('operations ride the request event, leaving the data flow untouched', async
   await tick();
 
   const requests = [];
-  history._hub.on('request', request => requests.push(request));
+  history._hub.on('request', ({ request }) => requests.push(request));
   const commits = [];
   history._hub.on('data', data => commits.push(data));
 

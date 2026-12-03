@@ -240,7 +240,7 @@ class History extends Workflow {
     // request per group at a time — the groups page independently, while
     // the initial load holds them all (the thread operations are exempt —
     // independent, fire-and-forget)
-    if (this._data.isServing(request => request.type !== REQUEST_TYPE.THREADS &&
+    if (this._isPending(request => request.type !== REQUEST_TYPE.THREADS &&
         (request.type !== REQUEST_TYPE.MORE || request.threadGroup === group))) {
       return;
     }

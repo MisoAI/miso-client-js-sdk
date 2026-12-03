@@ -32,22 +32,6 @@ export default class DataActor {
     return this._active && this._options.resolved.api.actor !== false;
   }
 
-  /**
-   * Whether a request matching the predicate is being served right now:
-   * fetched, or its response stream (e.g. a polling iterable) still being
-   * consumed. The predicate receives the request event; e.g. the
-   * conversation asks about its own session's answers requests, to issue
-   * one poll only while none is running.
-   */
-  isServing(predicate) {
-    for (const request of this._serving) {
-      if (predicate(request)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   get source() {
     return this._source;
   }
@@ -71,7 +55,9 @@ export default class DataActor {
     this._session = session;
   }
 
-  async _handleRequest(event) {
+  // the request comes as is, frozen, alongside its session — and the
+  // responses carry the very request object
+  async _handleRequest({ session, request }) {
     // inactive -> no reaction: the workflow makes no requests of its own
     // (the construction-time active flag, or useApi(false) -> actor: false)
     if (!this.active) {
@@ -79,15 +65,14 @@ export default class DataActor {
     }
     // a thread operation request carries its operation: published on the
     // shared thread events channel, reaching both chat-history panels' hubs
-    if (event.operation && this._threadEvents) {
-      this._threadEvents.emit(event.operation, this._workflow);
+    if (request.operation && this._threadEvents) {
+      this._threadEvents.emit(request.operation, this._workflow);
     }
-    const { session, ...request } = event;
 
-    this._serving.add(event);
+    this._serving.add(request);
     try {
       const { signal } = this._ac || {};
-      const options = { ...event.options, signal };
+      const options = { ...request.options, signal };
       const response = await this._source({ session, ...request, options });
       // the actor died while the fetch was out: the response — settled, not
       // aborted — is announced on the expired-response salvage channel (the
@@ -129,8 +114,8 @@ export default class DataActor {
       // a thread operation failed: published up front, it is taken back on
       // the same channel, so every panel that applied it undoes it — even
       // if this actor's own workflow is gone by now
-      if (event.operation && this._threadEvents) {
-        this._threadEvents.emit(Object.freeze({ type: 'error', operation: event.operation, error }), this._workflow);
+      if (request.operation && this._threadEvents) {
+        this._threadEvents.emit(Object.freeze({ type: 'error', operation: request.operation, error }), this._workflow);
       }
       if (this._destroyed) {
         return; // e.g. the deferred abort settling the fetch's rejection
@@ -138,7 +123,7 @@ export default class DataActor {
       this._error(error);
       this._emitResponseWithSessionCheck({ session, request, error });
     } finally {
-      this._serving.delete(event);
+      this._serving.delete(request);
     }
   }
 

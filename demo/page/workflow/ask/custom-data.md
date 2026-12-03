@@ -15,15 +15,15 @@ misocmd.push(async () => {
   const context = client.ui.asks;
   context.useApi(false);
   const api = window.doggoganger.buildApi();
-  context.on('request', async ({ workflow, session, payload }) => {
-    const headResponse = await api.ask.questions(payload);
+  context.on('request', async ({ workflow, session, request }) => {
+    const headResponse = await api.ask.questions(request.payload);
     const { question_id } = headResponse;
-    workflow.updateData({ session, value: headResponse });
+    workflow.updateData({ session, request, value: headResponse });
     let intervalId;
     intervalId = setInterval(async () => {
       const value = await api.ask.answer(question_id);
       value.finished && clearInterval(intervalId);
-      workflow.updateData({ session, value });
+      workflow.updateData({ session, request, value });
     }, 1000);
   });
   await client.ui.ready;

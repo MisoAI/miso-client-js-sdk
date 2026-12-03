@@ -183,4 +183,41 @@ test('conversation: a new thread keeps taking updates after paging up', async ()
   assert.is(conversation.thread.subscribed, true);
 });
 
+test('conversation: custom data — one older page at a time, tracked by the workflow', async () => {
+  const { conversation } = setup();
+  // the data actor turned off: the integrator serves the requests
+  conversation.useApi(false);
+  const requests = [];
+  // the thread operations (mark-as-read) are fire-and-forget: left out
+  conversation.on('request', ({ session, request }) => request.type !== 'threads' && requests.push({ session, request }));
+  const message = id => ({ question_id: id, question: id, answer: `Answer ${id}`, answer_stage: 'answering', finished: true });
+  const respond = ({ session, request }, ids, has_more) => conversation.updateData({
+    session,
+    request,
+    value: { thread: { thread_id: 't1', title: 'Long thread' }, messages: ids.map(message), has_more },
+  });
+
+  conversation.load('t1');
+  await tick();
+  assert.is(requests.length, 1);
+  respond(requests[0], ['q5', 'q6', 'q7'], true);
+  await tick();
+  assert.is(conversation.status, STATUS.READY);
+  assert.equal(questionIds(conversation), ['q5', 'q6', 'q7']);
+
+  // the trigger re-arms while the page is pending: no second request
+  conversation._more();
+  conversation._more();
+  await tick();
+  assert.equal(requests.map(r => r.request.type), ['thread', 'more']);
+
+  // the page settles the request: the next more pages on
+  respond(requests[1], ['q2', 'q3', 'q4'], true);
+  await tick();
+  assert.equal(questionIds(conversation), ['q2', 'q3', 'q4', 'q5', 'q6', 'q7']);
+  conversation._more();
+  await tick();
+  assert.equal(requests.map(r => r.request.type), ['thread', 'more', 'more']);
+});
+
 test.run();
