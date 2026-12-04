@@ -146,7 +146,6 @@ class MessageItem extends AnswerBasedWorkflow {
 
   // the session is started by query(), like in the base class
   _query({ message, ...args } = {}) {
-    this._writeQuestionSourceToSession(args);
     const payload = this._buildPayload(args);
     this._request({ payload, message });
   }

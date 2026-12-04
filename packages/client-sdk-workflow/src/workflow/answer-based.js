@@ -2,7 +2,7 @@
 
 import Workflow from './base.js';
 import { fields, FeedbackActor } from '../actor/index.js';
-import { ROLE, STATUS, QUESTION_SOURCE } from '../constants.js';
+import { ROLE, STATUS } from '../constants.js';
 import { processAffiliationData } from './affiliations.js';
 import { mergeRolesOptions, autoQuery as autoQueryFn, updateQueryParametersInUrl, DEFAULT_AUTO_QUERY_PARAM } from './options/index.js';
 import { mappingAnswerData, mappingReasoningData, writeStatusFromAnswerStage, writeOngoingFromFinished, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
@@ -178,16 +178,9 @@ class AnswerBasedWorkflow extends Workflow {
       this._submitToPage(args);
       return;
     }
-    // keep track of question source on this session, for suggested questions interactions
-    this._writeQuestionSourceToSession(args);
-
     // build payload and trigger request
     const payload = this._buildPayload(args);
     this._request({ payload });
-  }
-
-  _writeQuestionSourceToSession(args) {
-    this.session.meta.question_source = args.qs || QUESTION_SOURCE.ORGANIC; // might be null, not undefined
   }
 
   _buildPayload() {

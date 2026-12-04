@@ -181,7 +181,8 @@ class Ask extends AnswerBasedWorkflow {
     if (args.role === ROLE.QUERY_SUGGESTIONS) {
       parent_question_id = this.previous && this.previous.parentQuestionId;
       question_id = this.parentQuestionId;
-      question_source = this.previous && this.previous.session.meta.question_source;
+      const previousData = this.previous && this.previous.states[fields.data()];
+      question_source = previousData && previousData.metadata && previousData.metadata.question_source;
     } else {
       parent_question_id = this.parentQuestionId;
     }
