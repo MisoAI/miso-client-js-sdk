@@ -3,8 +3,8 @@
 import { Component, isNullLike, trimObj, mergeShallow, mergeInteractions } from '@miso.ai/commons';
 import { Hub, SessionMaker, DataActor, ViewsActor, InteractionsActor, TrackersActor, proxyTrackers, fields } from '../actor/index.js';
 import * as sources from '../source.js';
-import { STATUS, ROLE } from '../constants.js';
-import { WorkflowOptions, mergeApiOptions, makeConfigurable } from './options/index.js';
+import { STATUS, ROLE, ACTION } from '../constants.js';
+import { WorkflowOptions, mergeApiOptions, makeConfigurable, getRoleMapping } from './options/index.js';
 import {
   getRevision,
   writeDataStatus,
@@ -107,6 +107,13 @@ class Workflow extends Component {
     ];
     if (roles.main) {
       this._unsubscribes.push(this._hub.on(fields.view(roles.main), state => this._onMainViewUpdate(state)));
+    }
+    // a writable role's edits (its mapping's write): the layout emits the
+    // requested value as a change view event, and it goes down the data path
+    for (const role of roles.members || []) {
+      if (getRoleMapping(roles, role).write) {
+        this._unsubscribes.push(this._views.on(role, 'change', event => this._writeRoleData(role, event)));
+      }
     }
   }
 
@@ -356,6 +363,18 @@ class Workflow extends Component {
     data = merged;
     this._updateDataInHub(input, data);
     this._postUpdateData(input, data, oldData);
+  }
+
+  // Write an edit of a writable role into the data layer: the role
+  // mapping's write turns the value into a partial data update, which goes
+  // through updateData() as a write action ({ name: 'write', role, value }),
+  // so it rides the data event like any other data — a role write states no
+  // status, leaving it as it is (writeDataStatus). An edit in a stale
+  // session is dropped by the session guard.
+  _writeRoleData(role, { session = this.session, value } = {}) {
+    const { write } = getRoleMapping(this._roles, role);
+    const action = { name: ACTION.WRITE, role, value };
+    this.updateData({ ...write(value), session, action });
   }
 
   // Take the input off the processed data: what the data comes in for —

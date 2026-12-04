@@ -50,6 +50,9 @@ export function interaction() {
   return 'interaction';
 }
 
+// a feedback change (trigger-only, not persisted): the feedback itself
+// lives in the data layer (data.feedback); this is a side effect of its
+// change, kept for backward compatibility of the workflow's feedback event
 export function feedback() {
   return 'feedback';
 }

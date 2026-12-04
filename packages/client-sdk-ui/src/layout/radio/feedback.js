@@ -1,5 +1,4 @@
 import { LAYOUT_TYPE } from '../../constants.js';
-import { fields } from '@miso.ai/client-sdk-workflow';
 import RadioLayout from './radio.js';
 import { THUMB } from '../svgs.js';
 
@@ -67,7 +66,6 @@ export default class FeedbackLayout extends RadioLayout {
     super({
       className,
       templates: { ...DEFAULT_TEMPLATES, ...templates },
-      field: fields.feedback(),
       ...options,
     });
     if (options.text === false && options.icon === false) {

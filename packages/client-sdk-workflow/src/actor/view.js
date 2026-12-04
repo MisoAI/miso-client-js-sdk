@@ -2,6 +2,7 @@ import { trimObj, defineValues, delegateGetters, EventEmitter } from '@miso.ai/c
 import { STATUS, ROLE, isDataRole } from '../constants.js';
 import * as fields from './fields.js';
 import ProxyElement from '../util/proxy.js';
+import { getRoleMapping } from '../workflow/options/roles.js';
 
 // TODO: browser dependency on syncSize
 
@@ -29,7 +30,7 @@ export default class ViewActor {
     this._events = new EventEmitter({ target: this });
     this._views = views;
     // TODO: we should pull this up to views, for the results are also used in judging container emptiness
-    this._mapping = asMappingFunction((views._roles.mappings || {})[role] || role);
+    this._mapping = getRoleMapping(views._roles, role).read;
 
     defineValues(this, {
       role,
@@ -194,7 +195,7 @@ export default class ViewActor {
         continue;
       }
       // respect data mapping
-      const mapping = asMappingFunction((this._views._roles.mappings || {})[role] || role);
+      const mapping = getRoleMapping(this._views._roles, role).read;
       const sliced = mapping(data, this); // TODO: the view passed in should be the view of the role, not container role
       if (!isDataValueEmpty(role, sliced)) {
         return false;
@@ -240,20 +241,6 @@ class View {
     delegateGetters(this, actor, ['role', 'layout', 'element', 'proxyElement', 'refresh', 'on', 'tracker']);
   }
 
-}
-
-function asMappingFunction(fn) {
-  switch (typeof fn) {
-    case 'function':
-      return fn;
-    case 'string': {
-      // a (dot-separated) path into the data value, e.g. 'thread.title'
-      const path = fn.split('.');
-      return data => path.reduce((value, key) => value === undefined || value === null ? undefined : value[key], data.value);
-    }
-    default:
-      throw new Error(`Invalid mapping function: ${fn}`);
-  }
 }
 
 function getDataEmptiness(role, data) {

@@ -89,8 +89,9 @@ test('message feedback goes out with the question lineage', async () => {
   await tick();
   const message = conversation._getMessageWorkflow('q2');
 
-  // the feedback layout submits into the workflow's feedback hub field
-  message._hub.update('feedback', { value: 'helpful' });
+  // the feedback layout emits the requested value as a change view event
+  message._views._events.emit('feedback:change', { value: 'helpful' });
+  assert.is(message.states.data.feedback, 'helpful');
 
   assert.is(interactions.length, 1);
   const interaction = interactions[0];

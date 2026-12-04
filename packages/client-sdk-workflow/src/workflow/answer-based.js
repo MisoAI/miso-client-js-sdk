@@ -15,6 +15,13 @@ const ROLES_OPTIONS = mergeRolesOptions(Workflow.ROLES_OPTIONS, {
   mappings: {
     [ROLE.ANSWER]: mappingAnswerData,
     [ROLE.REASONING]: mappingReasoningData,
+    // the user's rating of the answer, root-level state beside the response
+    // ('helpful', 'unhelpful', or undefined when unselected): a new session
+    // starts unrated
+    [ROLE.FEEDBACK]: {
+      read: data => data.feedback,
+      write: feedback => ({ feedback }),
+    },
   },
 });
 
@@ -112,6 +119,17 @@ class AnswerBasedWorkflow extends Workflow {
    */
   get questionId() {
     return this._questionId;
+  }
+
+  /**
+   * The user's feedback on the current answer: `'helpful'`, `'unhelpful'`,
+   * or undefined when none is given. A new session starts without one.
+   *
+   * @type {string|undefined}
+   */
+  get feedback() {
+    const data = this._hub.states[fields.data()];
+    return data && data.feedback;
   }
 
   // query //

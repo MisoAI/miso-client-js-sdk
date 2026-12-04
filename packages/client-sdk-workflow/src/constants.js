@@ -75,6 +75,13 @@ export function isProductRole(role) {
   return PRODUCT_ROLE_SET.has(role);
 }
 
+// the names of the data update actions the workflows make themselves (the
+// local patches name themselves at their call sites)
+export const ACTION = Object.freeze({
+  // an edit of a writable role (see Workflow#_writeRoleData)
+  WRITE: 'write',
+});
+
 export const EVENT_TYPE = Object.freeze({
   IMPRESSION: 'impression',
   VIEWABLE: 'viewable',

@@ -19,7 +19,7 @@ Every piece of data, whether an API response, a request's loading commit, a loca
 The input is `{ action, request }`, with absent keys left out, plus whatever a subclass takes off the data in `_extractInput()`: things the run hands over but the data layer does not keep.
 
 - `request`: the request the data responds to, or, for a loading commit, the request being made.
-- `action`: what produced the data when it is not a response. A local patch names itself, e.g. `{ name: 'patch-thread', threadId }`.
+- `action`: what produced the data when it is not a response. A local patch names itself, e.g. `{ name: 'patch-thread', threadId }`. A role write (an edit of a writable role, e.g. the feedback) is `{ name: 'write', role, value }` (`ACTION.WRITE`).
 - `question_id` (HybridSearch): the question id of a search response, taken off `value`. The question id is the answer section's (`hybridSearch.questionId`): the hybrid search's data layer never keeps it, it only hands it over to the answer section. It still rides the `data` event. The interaction metadata keeps it, as `_buildMetadata()` runs in processing, ahead of the extraction.
 
 The input means something to the current run only, so it is **never kept in the data layer**. It is passed to `_mergeData`, `_updateDataInHub` and `_postUpdateData`, and rides the data event as the hub update's options: hub listeners receive it in the meta (the hub's own field is `type`: `'update'` or `'trigger'`), and the workflow's `data` event carries `action` and `request` alongside the data. Nothing may read a previous request back from the data layer.
@@ -79,6 +79,8 @@ Use the commons utils for this, not hand-written spreads:
 - **Answer-based workflows** (`writeStatusFromAnswerStage`): an answer is ready once its content arrives, told by `answer_stage`. A value without one is `loading`. This covers the ask head response, which carries the question id and the like but no answer content: it commits as a loading update. Callers of `updateData()` with answer data must pass `answer_stage` along with `answer`; message records always carry both.
 - **MessageItem** (`writeStatusFromError`): a record with an `error` mark is `erroneous`, whether or not part of its answer arrived.
 
+A **role write** (`action.name === 'write'`) states no status and no `ongoing`: it edits state beside the response (e.g. the root-level `feedback`), so both carry over through the merge, and the answer-based status passes leave it alone.
+
 `ongoing` is driven by `finished === false` (`writeOngoingFromFinished`), not by `answer_stage`.
 
 ## Paging
@@ -93,6 +95,10 @@ A paged list (Search/HybridSearch, History per group, Conversation) splits its p
 - The cursor of the next page is derived from the data on display (History's `start`, Conversation's `after`, the search-based `exclude` and `page`), never kept on the workflow.
 - One page at a time: `_more()` asks `_isPending()` for a more request in flight, as the more request's loading commit keeps the current data — and its ready status — on display.
 - A view reads the paging state through its role mapping, as it lives outside the value (e.g. the search-based `more` role maps `data => data.paging`).
+
+## Role writes
+
+A role whose mapping is a `{ read, write }` descriptor is writable: an edit (the layout's `change` view event, `{ session, value }`) goes through `updateData()` as `{ ...write(value), session, action: { name: 'write', role, value } }`, an edit of a stale session dropped by the session guard. It takes the default merge: what `write` returns overrides, and a property stated as `undefined` is cleared. Root-level state written this way (the answer-based `feedback`) survives responses within the session, since they leave it out, and is gone with the next session's reset commit. Side effects of an edit (the feedback tracking and the workflow's legacy `feedback` event) key on the write action riding the data event, not on the value, so data stated otherwise is never mistaken for the user's doing.
 
 ## Where data leaves the default merge
 

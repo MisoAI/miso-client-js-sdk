@@ -1,5 +1,5 @@
 import { trimObj, isPlainObject, mergeShallow, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
-import { STATUS, ROLE, EVENT_TYPE, REQUEST_TYPE, QUESTION_SOURCE, isPerformanceEventType, isProductRole } from '../constants.js';
+import { STATUS, ROLE, ACTION, EVENT_TYPE, REQUEST_TYPE, QUESTION_SOURCE, isPerformanceEventType, isProductRole } from '../constants.js';
 import { fields } from '../actor/index.js';
 
 // role mappings //
@@ -97,6 +97,11 @@ export function isAnswerPending(data) {
 // undefined, so the merge never carries them over from the current data;
 // the original data may override the status
 export function writeDataStatus(data) {
+  // a role write (e.g. the feedback) edits state beside the response, so it
+  // states no status — nor ongoing: both carry over through the merge
+  if (data && data.action && data.action.name === ACTION.WRITE) {
+    return data;
+  }
   const status = getStatus(data);
   const ongoing = status === STATUS.READY ? data.ongoing : undefined;
   return { status, ...data, ongoing };
