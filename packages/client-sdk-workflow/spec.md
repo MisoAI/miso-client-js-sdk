@@ -114,4 +114,4 @@ These stay on the default path, with a pass on top:
 
 ### Default merge only
 
-Ask, Explore, Recommendation, Autocomplete, HybridSearchAnswer, ThreadItem and MessageItem have no merge exception: within a session, all their data takes the default merge. (Autocomplete does override the commit, step 5: `_updateDataInHub` writes the completions into its superworkflow's `completions` field instead of its own data field.)
+Ask, Explore, Recommendation, Autocomplete, HybridSearchAnswer, ThreadItem and MessageItem have no merge exception: within a session, all their data takes the default merge. (Autocomplete does override the commit, step 6: `_updateDataInHub` writes the completions into its superworkflow's `completions` field instead of its own data field. The answer-based workflows hook the commit too: `_updateDataInHub` captures the question id off the committed data, before the data listeners see it.)

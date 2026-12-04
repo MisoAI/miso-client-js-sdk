@@ -187,10 +187,11 @@ class AnswerBasedWorkflow extends Workflow {
   }
 
   // data //
-  _updateData(data) {
-    // capture question ID and register at context
+  _updateDataInHub(input, data) {
+    // capture question ID off the committed data and register at context,
+    // before the data listeners see the commit
     this._writeQuestionIdFromData(data);
-    super._updateData(data);
+    super._updateDataInHub(input, data);
   }
 
   _postUpdateData(input, data, oldData) {
