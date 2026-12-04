@@ -334,13 +334,11 @@ class Workflow extends Component {
       data = process(data, oldData);
     }
 
-    // the input: what the data comes in for — the action or request behind
-    // it — meaningful to this run only, so it is taken off the data and not
-    // kept in the data layer (it rides the data event instead, as the hub
-    // update's options)
-    const { action, request, ...rest } = data;
-    const input = trimObj({ action, request });
-    data = rest;
+    // the input: meaningful to this run only, so it is taken off the data
+    // and not kept in the data layer (it rides the data event instead, as
+    // the hub update's options)
+    let input;
+    [input, data] = this._extractInput(data);
 
     // merging into the current data
     const merged = this._mergeData(input, data, oldData);
@@ -355,6 +353,15 @@ class Workflow extends Component {
     data = merged;
     this._updateDataInHub(input, data);
     this._postUpdateData(input, data, oldData);
+  }
+
+  // Take the input off the processed data: what the data comes in for —
+  // the action or request behind it. Subclasses take more off it, for what
+  // the run hands over but the data layer does not keep. Returns
+  // [input, data].
+  _extractInput(data) {
+    const { action, request, ...rest } = data;
+    return [trimObj({ action, request }), rest];
   }
 
   // pending requests //

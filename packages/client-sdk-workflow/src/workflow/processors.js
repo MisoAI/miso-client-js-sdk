@@ -253,20 +253,6 @@ export function writeHasMoreExhaustionToData(data) {
   };
 }
 
-export function carryOverQuestionIdToData(data, oldData) {
-  const { question_id } = (oldData && oldData.value) || {};
-  if (!question_id) {
-    return data;
-  }
-  return {
-    ...data,
-    value: {
-      ...data.value,
-      question_id,
-    },
-  };
-}
-
 // Stamp the thread record of a conversation value as read: the head response
 // carries the full thread record (the same properties as the thread list
 // API) — except that the thread on display carries no unread flag whatever

@@ -79,4 +79,52 @@ test('hybrid search: the answer section takes the question id in, not the search
   assert.is(value.total, undefined);
 });
 
+test('hybrid search: a new query dispatches its own question id to the answer section', async () => {
+  const { client } = createClient();
+  let count = 0;
+  client.api.ask.search = async (payload) => {
+    if (!payload.question_id) {
+      count++;
+      return { miso_id: `m${count}`, question_id: `q${count}`, products: [], total: 0 };
+    }
+    const { question_id } = payload;
+    return (async function* () {
+      yield { question_id, answer_stage: 'finished', answer: 'Answer', finished: true };
+    })();
+  };
+  const hybridSearch = client.workflows.hybridSearch;
+
+  hybridSearch.query({ q: 'first' });
+  await tick();
+  hybridSearch.query({ q: 'second' });
+  await tick();
+
+  assert.is(hybridSearch._answer.questionId, 'q2');
+  // the question id is the answer section's, not kept in the search data
+  assert.is(hybridSearch.states.data.value.question_id, undefined);
+});
+
+test('hybrid search: the data event carries the question id, off the data layer', async () => {
+  const { client } = createClient();
+  client.api.ask.search = async (payload) => {
+    if (!payload.question_id) {
+      return { miso_id: 'm-query', question_id: 'q1', products: [], total: 0 };
+    }
+    return (async function* () {
+      yield { question_id: 'q1', answer_stage: 'finished', answer: 'Answer', finished: true };
+    })();
+  };
+  const hybridSearch = client.workflows.hybridSearch;
+  const events = [];
+  hybridSearch.on('data', event => events.push(event));
+
+  hybridSearch.query({ q: 'miso' });
+  await tick();
+
+  const ready = events.find(event => event.status === 'ready');
+  assert.is(ready.question_id, 'q1');
+  assert.is(ready.value.question_id, undefined);
+  assert.is(hybridSearch.questionId, 'q1');
+});
+
 test.run();

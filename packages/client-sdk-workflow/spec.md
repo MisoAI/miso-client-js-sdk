@@ -8,7 +8,7 @@ Every piece of data, whether an API response, a request's loading commit, a loca
 
 1. **Guards** (`updateData()`). The data must carry the current session; data of another session is dropped. Data whose `value.revision` is lower than or equal to the current data's is dropped as outdated.
 2. **Processing** (`_defaultProcessData()`, then the custom `dataProcessor` passes). Fields derived from the incoming data alone: status, metadata, keywords, exhaustion, and so on. Processors see the full incoming data, including `action` and `request`, and the current data as `oldData`. Each piece of data runs through the processors exactly once.
-3. **Input extraction** (`_updateData()`). `action` and `request` are taken off the data as the **input** of this run.
+3. **Input extraction** (`_extractInput(data)`). `action` and `request` are taken off the data as the **input** of this run. Subclasses may take more off it (see [Input](#input)).
 4. **Merge** (`_mergeData(input, data, oldData)`). The processed data merges into the current data (see [Merge policy](#merge-policy)). Returning `oldData` itself means nothing changed: nothing is committed, and the pipeline stops here.
 5. **Pending-request bookkeeping** (`_trackPendingRequest(input, data, merged)`). Runs whether or not the merge commits anything. See [Pending requests](#pending-requests).
 6. **Commit** (`_updateDataInHub(input, data)`). `hub.update(fields.data(), data, input)`.
@@ -16,10 +16,11 @@ Every piece of data, whether an API response, a request's loading commit, a loca
 
 ## Input
 
-The input is `{ action, request }`, with absent keys left out.
+The input is `{ action, request }`, with absent keys left out, plus whatever a subclass takes off the data in `_extractInput()`: things the run hands over but the data layer does not keep.
 
 - `request`: the request the data responds to, or, for a loading commit, the request being made.
 - `action`: what produced the data when it is not a response. A local patch names itself, e.g. `{ name: 'patch-thread', threadId }`.
+- `question_id` (HybridSearch): the question id of a search response, taken off `value`. The question id is the answer section's (`hybridSearch.questionId`): the hybrid search's data layer never keeps it, it only hands it over to the answer section. It still rides the `data` event. The interaction metadata keeps it, as `_buildMetadata()` runs in processing, ahead of the extraction.
 
 The input means something to the current run only, so it is **never kept in the data layer**. It is passed to `_mergeData`, `_updateDataInHub` and `_postUpdateData`, and rides the data event as the hub update's options: hub listeners receive it in the meta (the hub's own field is `type`: `'update'` or `'trigger'`), and the workflow's `data` event carries `action` and `request` alongside the data. Nothing may read a previous request back from the data layer.
 
@@ -109,7 +110,7 @@ Every `_mergeData` override calls `super._mergeData()` first, so "leaving the de
 These stay on the default path, with a pass on top:
 
 - **Search-based, non-more responses:** `writeMisoIdAsRootMisoId`.
-- **HybridSearch:** `carryOverQuestionIdToData`. Before the merge, it also forwards the incoming data to the answer section: the loading commit through `_doLoading(input, data)`. A ready response is not forwarded as data: `_queryWithQuestionId(input, questionId, misoId)` takes the question id and the search response's `miso_id` only. It commits `{ value: { miso_id } }` to the answer section through `updateData()` (a loading update, with no `answer_stage`), then sends the polling request. The polled answers carry no `miso_id`, so the default merge carries it over.
+- **HybridSearch:** no merge exception. After the commit (`_postUpdateData`), it forwards the committed data of a query request to the answer section: the loading commit through `_doLoading(input, data)`. A ready response is not forwarded as data: `_queryWithQuestionId(input, questionId, misoId)` takes the question id (`input.question_id`) and the search response's `miso_id` only. It commits `{ value: { miso_id } }` to the answer section through `updateData()` (a loading update, with no `answer_stage`), then sends the polling request. The polled answers carry no `miso_id`, so the default merge carries it over.
 
 ### Default merge only
 

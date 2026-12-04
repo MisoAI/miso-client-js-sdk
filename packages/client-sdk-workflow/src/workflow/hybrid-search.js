@@ -9,7 +9,7 @@ import { mergeRolesOptions, makeConfigurable } from './options/index.js';
 
 import { mergeApiPayloads } from '@miso.ai/commons';
 import { STATUS, REQUEST_TYPE } from '../constants.js';
-import { writeQuestionSourceToPayload, disableAnswerForNonQueryRequest, carryOverQuestionIdToData, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
+import { writeQuestionSourceToPayload, disableAnswerForNonQueryRequest, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
 import { makeAutocompletable } from './autocompletable.js';
 
 const ROLES_OPTIONS = mergeRolesOptions(AnswerBasedWorkflow.ROLES_OPTIONS, SearchBasedWorkflow.ROLES_OPTIONS, {
@@ -121,12 +121,24 @@ class HybridSearch extends SearchBasedWorkflow {
   }
 
   // data //
-  _mergeData(input, data, oldData) {
-    // dispatched off the data before the carry-over, ahead of the commit
+  // the question id is the answer section's: the hybrid search's data layer
+  // does not keep it, it only hands it over to the answer section (see
+  // _dispatchDataToAnswerWorkflow)
+  _extractInput(data) {
+    let input;
+    [input, data] = super._extractInput(data);
+    const { question_id, ...value } = data.value || {};
+    if (question_id === undefined) {
+      return [input, data];
+    }
+    input = { ...input, question_id };
+    data = { ...data, value };
+    return [input, data];
+  }
+
+  _postUpdateData(input, data, oldData) {
+    super._postUpdateData(input, data, oldData);
     this._dispatchDataToAnswerWorkflow(input, data);
-    data = super._mergeData(input, data, oldData);
-    data = carryOverQuestionIdToData(data, oldData); // TODO: may as well move to process data
-    return data;
   }
 
   _dispatchDataToAnswerWorkflow(input, data) {
@@ -147,7 +159,8 @@ class HybridSearch extends SearchBasedWorkflow {
         // start a query with retrieved question ID, if any: the answer
         // section's request is forged off the search query's, and it reports
         // with the search response's miso_id
-        const { question_id, miso_id } = data.value;
+        const { question_id } = input;
+        const { miso_id } = data.value;
         this._answer._queryWithQuestionId(input, question_id, miso_id);
         break;
       }
