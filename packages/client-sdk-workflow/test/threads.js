@@ -112,16 +112,23 @@ test('mergeAnswersDataFromResponse: merges into the head data', () => {
   assert.equal(merged.value.messages, [{ question_id: 'q1', answer: 'A1' }]);
 });
 
-test('mergeOlderMessagesFromResponse: prepends the page', () => {
-  const oldData = { value: { thread: { thread_id: 'q2' }, messages: [{ question_id: 'q2' }] } };
+test('mergeOlderMessagesFromResponse: prepends the page, carrying its paging word', () => {
+  const oldData = { value: { thread: { thread_id: 'q2' }, messages: [{ question_id: 'q2' }], has_more: true } };
   const newData = {
     request: { type: 'more', payload: { after: 'q2' } },
-    exhausted: true,
-    value: { messages: [{ question_id: 'q1' }] },
+    value: { messages: [{ question_id: 'q1' }], has_more: false },
   };
   const merged = mergeOlderMessagesFromResponse({ request: newData.request }, newData, oldData);
-  assert.is(merged.exhausted, true);
+  assert.is(merged.value.has_more, false);
   assert.equal(merged.value.messages, [{ question_id: 'q1' }, { question_id: 'q2' }]);
+});
+
+test('mergeOlderMessagesFromResponse: a failed page parks the paging as failed', () => {
+  const oldData = { status: 'ready', value: { messages: [{ question_id: 'q2' }], has_more: true } };
+  const newData = { status: 'erroneous', request: { type: 'more', payload: { after: 'q2' } }, error: new Error('boom') };
+  const merged = mergeOlderMessagesFromResponse({ request: newData.request }, newData, oldData);
+  assert.is(merged.value, oldData.value);
+  assert.equal(merged.paging, { failed: true });
 });
 
 test.run();

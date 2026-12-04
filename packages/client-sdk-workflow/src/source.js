@@ -73,9 +73,9 @@ async function getThreadGroups(api, { groups, ...payload }, options) {
 // every input of a workflow's data pipeline — responses and local patches
 // alike — comes in the one shape:
 // - the chat-history thread list (History): `{ threads, favorite,
-//   unfavorite, paging }`, the groups listed (a more page lists its own
+//   unfavorite, has_more }`, the groups listed (a more page lists its own
 //   group only, told by its list filter), each group's paging word under
-//   `paging[group]`
+//   `has_more[group]`
 // - a thread detail page (Conversation): `{ thread, messages, has_more }`
 // - an answers batch (Conversation): `{ messages }` — each value of the
 //   polling stream

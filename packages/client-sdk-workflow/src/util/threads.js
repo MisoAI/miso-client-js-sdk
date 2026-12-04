@@ -6,9 +6,10 @@
  * response-shape fallbacks live at the API boundary (`processResponse()` in
  * source.js), so only canonical fields are ever read.
  */
-import { mergeShallow } from '@miso.ai/commons';
+import { mergeShallow, isPlainObject } from '@miso.ai/commons';
 import { STATUS, THREAD_GROUP, THREAD_OPERATION } from '../constants.js';
 import { mergeItems } from './items.js';
+import { writePagingFailedToData } from '../workflow/processors.js';
 
 /**
  * Settle a placeholder record into a real thread record, keyed by the thread
@@ -172,34 +173,34 @@ export function isThreadInGroup(thread, group) {
 
 /**
  * Normalize a thread-list value to the grouped shape of the history
- * workflow: `{ threads, favorite, unfavorite, paging }`, each group's records
- * under its key (getThreadGroupKey) and its paging state under
- * `paging[group]` (`{ has_more }`). It takes the grouped response of the
+ * workflow: `{ threads, favorite, unfavorite, has_more }`, each group's
+ * records under its key (getThreadGroupKey) and its paging word under
+ * `has_more[group]`. It takes the grouped response of the
  * initial load (`{ all, favorite, unfavorite }`, one list response per
  * group), a single list response — of the given group (every thread by
  * default), e.g. a more page — or an already normalized value (left alone,
  * so re-processing is safe).
  */
 export function normalizeThreadGroupsValue(value, { group = THREAD_GROUP.ALL } = {}) {
-  if (!value || value.paging) {
+  if (!value || isPlainObject(value.has_more)) {
     return value;
   }
   if (Array.isArray(value) || value.all === undefined) {
     const { threads, has_more } = normalizeThreadsValue(value);
     group = resolveThreadGroup(group);
-    return { [getThreadGroupKey(group)]: threads, paging: { [group]: { has_more } } };
+    return { [getThreadGroupKey(group)]: threads, has_more: { [group]: has_more } };
   }
   const result = {};
-  const paging = {};
+  const has_more = {};
   for (const group of THREAD_GROUP_NAMES) {
     if (value[group] === undefined) {
       continue;
     }
-    const { threads, has_more } = normalizeThreadsValue(value[group]);
-    result[getThreadGroupKey(group)] = threads;
-    paging[group] = { has_more };
+    const normalized = normalizeThreadsValue(value[group]);
+    result[getThreadGroupKey(group)] = normalized.threads;
+    has_more[group] = normalized.has_more;
   }
-  return { ...result, paging };
+  return { ...result, has_more };
 }
 
 /**
@@ -357,11 +358,10 @@ export function mergeAnswersDataFromResponse(newData, oldData) {
   }
   const oldValue = (oldData && oldData.value) || {};
   const messages = mergeAnswersIntoMessages(oldValue.messages || [], newData.value.messages || []);
+  // the paging state rides along at the root, as the default merge carries
+  // it over: an answers batch knows nothing about it
   const value = mergeShallow(oldValue, { messages });
-  // the paging exhaustion rides along, which an answers batch knows nothing
-  // about
-  const exhausted = !!(oldData && oldData.exhausted);
-  return mergeShallow(newData, { exhausted, value });
+  return mergeShallow(newData, { value });
 }
 
 /**
@@ -379,10 +379,10 @@ export function mergeAnswersDataFromResponse(newData, oldData) {
 export function mergeOlderMessagesFromResponse({ request }, newData, oldData) {
   switch (newData.status) {
     case STATUS.ERRONEOUS:
-      // a failed page (retries spent) parks the paging as exhausted — with
-      // the ready status retained, the trigger would re-arm and refire into
-      // the same failure — recovered by reloading the thread
-      return oldData && oldData.value ? mergeShallow(oldData, { exhausted: true }) : oldData;
+      // a failed page (retries spent) parks the paging as failed, so
+      // exhausted — with the ready status retained, the trigger would re-arm
+      // and refire into the same failure — recovered by reloading the thread
+      return oldData && oldData.value ? writePagingFailedToData(oldData) : oldData;
     case STATUS.LOADING:
       // the more request's loading commit keeps the current data on display
       return oldData;
@@ -399,10 +399,10 @@ export function mergeOlderMessagesFromResponse({ request }, newData, oldData) {
   const displayed = new Set(oldMessages.map(message => message.question_id));
   const fresh = (newData.value.messages || []).filter(message => !displayed.has(message.question_id));
   const messages = mergeMessages(oldMessages, { upsert: fresh }, { position: 'start' });
+  // the page's has_more is the latest word on the paging (stamped into the
+  // paging state by the workflow, past the merge)
   const value = mergeShallow(oldValue, { has_more: newData.value.has_more, messages });
-  // the page may bring the exhaustion (has_more: false)
-  const exhausted = !!newData.exhausted || !!(oldData && oldData.exhausted);
-  return mergeShallow(newData, { exhausted, value });
+  return mergeShallow(newData, { value });
 }
 
 /**

@@ -20,3 +20,9 @@
   background: var(--miso-more-button-background);
   border: 1px solid var(--miso-more-button-border-color);
 }
+
+// hidden once the paging is exhausted (the display above would override the
+// attribute's default style)
+.miso-more-button[hidden] {
+  display: none;
+}

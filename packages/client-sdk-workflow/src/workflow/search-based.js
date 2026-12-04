@@ -4,11 +4,9 @@ import { asArray, trimObj, mergeShallow, mergeInteractions } from '@miso.ai/comm
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
 import { STATUS, ROLE, WORKFLOW_CONFIGURABLE, REQUEST_TYPE } from '../constants.js';
-import { mappingSortData, writeKeywordsToData, retainFacetCountsInData, writeExhaustionToData, writeMisoIdAsRootMisoId, concatItemsFromMoreResponse } from './processors.js';
+import { mappingSortData, writeKeywordsToData, retainFacetCountsInData, writeHasMoreToValue, writePagingToData, writePagingFailedToData, writeMisoIdAsRootMisoId, concatItemsFromMoreResponse } from './processors.js';
 import { mergeRolesOptions, autoQuery as autoQueryFn, updateQueryParametersInUrl, makeConfigurable } from './options/index.js';
 import { enableUseLink } from './use-link.js';
-
-const DEFAULT_PAGE_LIMIT = 10;
 
 // the more request is an idempotent read, so transient failures (network,
 // timeout, 5xx) are retried at the fetch layer; the initial query is not —
@@ -21,6 +19,8 @@ const ROLES_OPTIONS = mergeRolesOptions(Workflow.ROLES_OPTIONS, {
   mappings: {
     [ROLE.FACETS]: 'facet_counts',
     [ROLE.SORT]: mappingSortData,
+    // the paging state lives at the data's root, outside the value
+    [ROLE.MORE]: data => data.paging,
   },
 });
 
@@ -53,11 +53,6 @@ class SearchBasedWorkflow extends Workflow {
     this.query({ q: value });
   }
 
-  restart() {
-    super.restart();
-    this._page = 0;
-  }
-
   // properties //
   /**
    * Whether no more results will be loaded, as all are loaded, or a page
@@ -67,7 +62,7 @@ class SearchBasedWorkflow extends Workflow {
    */
   get exhausted() {
     const data = this._hub.states[fields.data()];
-    return !!(data && data.exhausted);
+    return !!(data && data.paging && data.paging.exhausted);
   }
 
   /**
@@ -76,7 +71,8 @@ class SearchBasedWorkflow extends Workflow {
    * @type {number}
    */
   get page() {
-    return this._page;
+    const data = this._hub.states[fields.data()];
+    return (data && data.paging && data.paging.page) || 0;
   }
 
   // query //
@@ -158,20 +154,24 @@ class SearchBasedWorkflow extends Workflow {
     if (this.status !== STATUS.READY) {
       throw new Error(`Can not call more() while loading.`);
     }
-    // no more pages, ignore
-    if (this.exhausted || this._page >= DEFAULT_PAGE_LIMIT - 1) {
+    // no more pages (the last page loaded, the page limit reached, or a
+    // page failed for good), ignore
+    if (this.exhausted) {
       return;
     }
-    // don't create a new session!
-
-    this._page++;
-
-    // payload
+    // one page at a time: the more request keeps the current results — and
+    // their ready status — on display while being served
+    if (this._isPending(request => request.type === REQUEST_TYPE.MORE)) {
+      return;
+    }
+    // don't create a new session! The page index rides the request, and
+    // lands in the data's paging state with the page itself
     const type = REQUEST_TYPE.MORE;
+    const page = this.page + 1;
     const query = this._getQuery();
-    const payload = this._buildPayload(query, type);
+    const payload = this._buildPayload(query, type, { page });
 
-    this._request({ payload, type, options: MORE_REQUEST_OPTIONS });
+    this._request({ payload, type, page, options: MORE_REQUEST_OPTIONS });
   }
 
   _getQuery() {
@@ -182,9 +182,9 @@ class SearchBasedWorkflow extends Workflow {
     return this._options.resolved.api.payload.rows;
   }
 
-  _buildPayload(payload, type) {
+  _buildPayload(payload, type, { page = 0 } = {}) {
     payload = this._writeFiltersToPayload(payload);
-    payload = this._writePageInfoToPayload(payload);
+    payload = this._writePageInfoToPayload(payload, page);
     if (type === REQUEST_TYPE.MORE) {
       payload = this._processPayloadForMoreRequest(payload);
     }
@@ -225,12 +225,12 @@ class SearchBasedWorkflow extends Workflow {
     return asArray(sort);
   }
 
-  _writePageInfoToPayload(payload) {
+  _writePageInfoToPayload(payload, page) {
     return {
       ...payload,
       metadata: {
         ...payload.metadata,
-        page: this._page,
+        page,
       },
     };
   }
@@ -261,7 +261,7 @@ class SearchBasedWorkflow extends Workflow {
     data = super._defaultProcessData(data, oldData);
     data = writeKeywordsToData(data);
     data = retainFacetCountsInData(data, this._currentFacetCounts);
-    data = writeExhaustionToData(data, { role: this._roles.main });
+    data = writeHasMoreToValue(data, { role: this._roles.main });
     return data;
   }
 
@@ -273,36 +273,52 @@ class SearchBasedWorkflow extends Workflow {
 
   _mergeData(input, data, oldData) {
     data = super._mergeData(input, data, oldData);
-    data = this._appendResultsFromMoreRequest(input, data);
+    data = this._mergeResponseData(input, data, oldData);
+    data = writePagingToData(data, { capped: this._isPageLimitReached(data) });
     return data;
   }
 
-  _appendResultsFromMoreRequest({ request }, data) {
+  _mergeResponseData({ request }, data, oldData) {
     if (!request) {
-      return data; // the initial state
+      return data; // the initial state, or custom data
     }
-    const { metadata } = request.payload;
-    if (!metadata || !metadata.page) {
-      return writeMisoIdAsRootMisoId(data); // not from "more" request
+    if (request.type === REQUEST_TYPE.MORE) {
+      return this._appendResultsFromMoreResponse(request, data, oldData);
     }
-    const currentData = this._hub.states[fields.data()];
-    if (data.status === STATUS.ERRONEOUS) {
-      // a failed page (retries spent — see MORE_REQUEST_OPTIONS): keep the
-      // current results on display — back at ready status, since the more
-      // request's loading commit holds the results but stamps `loading` —
-      // parked as exhausted so paging stops cleanly. Left alone, the
-      // erroneous status would stick for the rest of the session: the
-      // container flipped into its error state and the infinite scroll
-      // disarmed, with the results only accidentally still in the DOM.
-      // The next query or refine starts a fresh session anyway
-      if (currentData && currentData.value) {
-        return mergeShallow(currentData, { status: STATUS.READY, exhausted: true });
-      }
-      return currentData || data;
+    return writeMisoIdAsRootMisoId(data);
+  }
+
+  // A more page merges into the current results: its loading commit keeps
+  // them on display (at ready status), and a ready page is appended, its
+  // page index landing in the paging state. A failed page (retries spent —
+  // see MORE_REQUEST_OPTIONS) keeps the current results on display at ready
+  // status, the paging parked as failed — so exhausted. Left alone, the
+  // erroneous status would stick for the rest of the session: the container
+  // flipped into its error state and the infinite scroll disarmed, with the
+  // results only accidentally still in the DOM. The next query or refine
+  // starts a fresh session anyway
+  _appendResultsFromMoreResponse(request, data, oldData) {
+    if (!oldData || !oldData.value) {
+      return oldData || data; // nothing to merge into (not expected: a more needs results)
     }
-    // concat records if it's from "more" request (the loading commit merges
-    // here too: the products stay in the value through the loading status)
-    return concatItemsFromMoreResponse(data, currentData, { role: this._roles.main });
+    switch (data.status) {
+      case STATUS.LOADING:
+        return oldData;
+      case STATUS.ERRONEOUS:
+        data = mergeShallow(oldData, { status: STATUS.READY });
+        data = writePagingFailedToData(data);
+        return data;
+    }
+    data = concatItemsFromMoreResponse(data, oldData, { role: this._roles.main });
+    data = mergeShallow(data, { paging: mergeShallow(data.paging, { page: request.page }) });
+    return data;
+  }
+
+  // the page limit (the pagination options' pageLimit) caps the paging
+  _isPageLimitReached(data) {
+    const { pageLimit } = this._options.resolved.pagination || {};
+    const page = (data.paging && data.paging.page) || 0;
+    return pageLimit !== undefined && page >= pageLimit - 1;
   }
 
   // view actions //

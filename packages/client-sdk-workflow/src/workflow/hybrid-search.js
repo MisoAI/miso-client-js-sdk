@@ -84,8 +84,8 @@ class HybridSearch extends SearchBasedWorkflow {
   }
 
   // query //
-  _buildPayload(payload, type) {
-    payload = super._buildPayload(payload, type);
+  _buildPayload(payload, type, options) {
+    payload = super._buildPayload(payload, type, options);
     // borrow the work from the sibling
     payload = disableAnswerForNonQueryRequest(payload, type);
     payload = writeQuestionSourceToPayload(payload);

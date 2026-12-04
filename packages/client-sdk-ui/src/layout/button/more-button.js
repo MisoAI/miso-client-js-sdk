@@ -6,12 +6,16 @@ import { helpers } from '../templates.js';
 const TYPE = LAYOUT_TYPE.MORE_BUTTON;
 const DEFAULT_CLASSNAME = 'miso-more-button';
 
+// the role's value is the workflow's paging state ({ exhausted, ... }): the
+// button hides once there are no more results to load
 function root(layout, state) {
   const { className, role, templates } = layout;
+  const { value: paging } = state;
   const roleAttr = role ? ` data-role="${role}"` : '';
   const disabledAttr = state.status !== STATUS.READY ? ' disabled' : '';
+  const hiddenAttr = paging && paging.exhausted ? ' hidden' : '';
   return `
-<div class="${className}"${roleAttr}${disabledAttr}>
+<div class="${className}"${roleAttr}${disabledAttr}${hiddenAttr}>
   ${helpers.asFunction(templates.text)(layout)}
 </div>
 `;
@@ -61,7 +65,7 @@ export default class MoreButtonLayout extends TemplateBasedLayout {
       return;
     }
     const button = event.target.closest('[data-role="more"]');
-    if (!button || button.disabled) {
+    if (!button || button.hasAttribute('disabled')) {
       return;
     }
     this._view.hub.trigger(fields.more());

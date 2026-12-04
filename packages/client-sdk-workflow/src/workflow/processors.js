@@ -195,62 +195,56 @@ export function writeMisoIdAsRootMisoId(data) {
   };
 }
 
-export function concatItemsFromMoreResponse(newData, oldData, { role = ROLE.PRODUCTS } = {}) {
-  if (newData.status === STATUS.LOADING) {
-    return oldData;
-  }
-  const { [role]: oldProducts = [], facet_counts, total, root_miso_id } = oldData.value;
-  const { [role]: newProducts = [] } = newData.value;
-  // keep old exhaustion flag, just in case
-  // TODO
-
-  // use old values of facet_counts and total, for they are affected by product_id exclusion
-  return {
-    ...newData,
-    value: {
-      ...newData.value,
-      facet_counts,
-      total,
-      root_miso_id,
-      [role]: [...oldProducts, ...newProducts],
-    },
-  }
+// Append a more page's items (a ready response of a more request, past the
+// default merge) to the current items. The page's facet_counts, total and
+// root_miso_id are dropped for the current ones: they are affected by the
+// product_id exclusion. The page's own has_more stays, being the latest word.
+export function concatItemsFromMoreResponse(data, oldData, { role = ROLE.PRODUCTS } = {}) {
+  const { [role]: oldItems = [], facet_counts, total, root_miso_id } = oldData.value;
+  const { [role]: newItems = [] } = data.value;
+  const value = mergeShallow(data.value, { [role]: [...oldItems, ...newItems], facet_counts, total, root_miso_id });
+  return mergeShallow(data, { value });
 }
 
-export function writeExhaustionToData(data, { role = ROLE.PRODUCTS } = {}) {
+// Write the paging word of a search-based response onto its value, as the
+// paged chat-history responses carry their own `has_more`: a response that
+// states it is left alone (e.g. custom data); otherwise, there are more
+// unless the page comes back short of its rows, or as long as the total.
+export function writeHasMoreToValue(data, { role = ROLE.PRODUCTS } = {}) {
   const { status, request, value } = data;
-  // keep track of the exhaustion state
-  if (status !== STATUS.READY || !request || !value) {
+  if (status !== STATUS.READY || !request || !value || value.has_more !== undefined) {
     return data;
   }
   const { [role]: items } = value;
   if (!items) {
     return data;
   }
-  const { rows } = request.payload;
+  const { rows } = request.payload || {};
+  const { total } = value;
   const { length } = items;
-  const exhausted = length < rows;
-  if (!exhausted) {
-    return data;
-  }
-  return {
-    ...data,
-    exhausted: true,
-  };
+  const has_more = (rows === undefined || length >= rows) && (total === undefined || length < total);
+  return { ...data, value: { ...value, has_more } };
 }
 
-// Track the exhaustion state off the response's own word: a paged response
-// that carries `has_more` states its exhaustion as a fact, unlike the
-// items-fewer-than-rows inference of writeExhaustionToData.
-export function writeHasMoreExhaustionToData(data) {
-  const { status, value } = data;
-  if (status !== STATUS.READY || !value || value.has_more !== false) {
-    return data;
-  }
-  return {
-    ...data,
-    exhausted: true,
-  };
+// Stamp the paging state of a paged list at the data's root, off the merged
+// value's `has_more` (the latest page's word) and the paging state carried
+// over: `failed` is sticky within the session (a page failed for good —
+// parked by the merge exceptions), and `capped` comes from the workflow
+// (e.g. the search-based page limit). `exhausted` is what the more flow
+// and the presentation read.
+export function writePagingToData(data, { capped = false } = {}) {
+  const { value, paging } = data;
+  const failed = !!(paging && paging.failed);
+  const exhausted = failed || capped || !!(value && value.has_more === false);
+  return mergeShallow(data, { paging: mergeShallow(paging, { exhausted, failed }) });
+}
+
+// Park the paging of a list on a page failed for good (retries spent): the
+// current data stays on display, and its paging is marked failed — so
+// exhausted — breaking the loop of a trigger re-arming into the same
+// failure. A new session clears it.
+export function writePagingFailedToData(data) {
+  return mergeShallow(data, { paging: mergeShallow(data.paging, { failed: true }) });
 }
 
 // Stamp the thread record of a conversation value as read: the head response

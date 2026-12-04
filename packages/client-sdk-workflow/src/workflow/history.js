@@ -171,8 +171,8 @@ class History extends Workflow {
    */
   isExhausted(group = THREAD_GROUP.ALL) {
     const data = this._hub.states[fields.data()];
-    const groups = data && data.groups;
-    const state = groups && groups[resolveThreadGroup(group)];
+    const paging = data && data.paging;
+    const state = paging && paging[resolveThreadGroup(group)];
     return !!(state && state.exhausted);
   }
 
@@ -562,10 +562,10 @@ class History extends Workflow {
       // a failed page (retries spent — see LIST_REQUEST_OPTIONS): with the
       // ready status retained, the trigger would re-arm and refire into
       // the same failure, looping with no backoff — so the failure parks
-      // the group as exhausted, breaking the loop; its paging resumes only
-      // with a hard reset (restart() + start())
-      const groups = mergeShallow(oldData.groups, { [group]: { exhausted: true } });
-      data = mergeShallow(oldData, { groups });
+      // the group as failed — so exhausted — breaking the loop; its paging
+      // resumes only with a hard reset (restart() + start())
+      const paging = mergeShallow(oldData.paging, { [group]: mergeShallow(oldData.paging && oldData.paging[group], { failed: true }) });
+      data = mergeShallow(oldData, { paging });
       data = writeThreadGroupsToData(data);
       return data;
     }
@@ -592,11 +592,9 @@ class History extends Workflow {
     // is the next window of the group, so its records join regardless of
     // where the loaded ones end
     const extended = mergeItems(threads, { upsert: fresh }, { keyOf: threadKeyOf, compare: compareThreadsByLatest });
-    const oldPaging = oldData.value.paging || {};
-    const has_more = value.paging && value.paging[group] && value.paging[group].has_more;
-    const groupPaging = mergeShallow(oldPaging[group], { has_more });
-    const paging = mergeShallow(oldPaging, { [group]: groupPaging });
-    const merged = mergeShallow(oldData.value, { [key]: extended, paging });
+    // the page's has_more is the group's latest word on its paging
+    const has_more = mergeShallow(oldData.value.has_more, { [group]: value.has_more && value.has_more[group] });
+    const merged = mergeShallow(oldData.value, { [key]: extended, has_more });
     data = mergeShallow(oldData, { value: merged });
     data = writeThreadGroupsToData(data);
     return data;
@@ -685,9 +683,12 @@ function mapGroupsOf(value, fn) {
   return patch;
 }
 
+// whether no more pages of a group will be loaded (its paging state): the
+// paging window rule keeps the offsets in line with the server's for the
+// pages to come, so it no longer applies once there are none
 function isGroupExhausted(data, group) {
-  const groups = data && data.groups;
-  return !!(groups && groups[group] && groups[group].exhausted);
+  const paging = data && data.paging;
+  return !!(paging && paging[group] && paging[group].exhausted);
 }
 
 // the listed records with a server identity: a thread still being created is
@@ -729,17 +730,18 @@ function listedThreadsOf(value) {
 // Stamp the grouped value of a committed thread list: each group ordered by
 // latest activity, each record carrying its selection state — one and the
 // same record object for a thread listed in several groups (the first
-// listing's, in group order) — and each group's paging exhaustion
-// (`groups[group].exhausted`, mirrored for every thread's group at
-// `exhausted`): the response's own `has_more: false`, or a parking carried
-// in the current groups (a failed page). A record whose flag already matches
+// listing's, in group order) — and each group's paging state at the root
+// (`paging[group]`: `{ exhausted, failed }`, as writePagingToData stamps a
+// single list): exhausted by the group's own `has_more: false` in the value,
+// or by a failed page parked in the paging state carried over. A record
+// whose flag already matches
 // keeps its identity — record identity tells the item subworkflows (and
 // their views) what actually changed, so a stamp-only pass must not touch
 // the unaffected records. The paging state rides the value into every
 // commit, so re-processing (a local patch) restamps consistently.
 function writeThreadGroupsToData(data) {
-  const { value, status } = data;
-  const { selectedThreadId, paging = {} } = value;
+  const { value } = data;
+  const { selectedThreadId, has_more = {} } = value;
   const canonical = new Map();
   const stamp = thread => {
     const key = threadKeyOf(thread);
@@ -751,8 +753,8 @@ function writeThreadGroupsToData(data) {
     key && canonical.set(key, stamped);
     return stamped;
   };
-  const parked = data.groups || {};
-  const groups = {};
+  const parked = data.paging || {};
+  const paging = {};
   const patch = {};
   for (const group of THREAD_GROUP_NAMES) {
     const key = getThreadGroupKey(group);
@@ -760,13 +762,12 @@ function writeThreadGroupsToData(data) {
       continue;
     }
     patch[key] = keepIdentity(value[key], sortThreadsByLatest(value[key]).map(stamp));
-    const exhausted = !!(parked[group] && parked[group].exhausted) ||
-      (status === STATUS.READY && !!paging[group] && paging[group].has_more === false);
-    groups[group] = keepIdentity(parked[group], { exhausted });
+    const failed = !!(parked[group] && parked[group].failed);
+    const exhausted = failed || has_more[group] === false;
+    paging[group] = keepIdentity(parked[group], { exhausted, failed });
   }
-  const exhausted = !!(groups[THREAD_GROUP.ALL] && groups[THREAD_GROUP.ALL].exhausted);
   const stamped = mergeShallow(value, patch);
-  data = mergeShallow(data, { groups: keepIdentity(data.groups, groups), exhausted, value: stamped });
+  data = mergeShallow(data, { paging: keepIdentity(data.paging, paging), value: stamped });
   return data;
 }
 

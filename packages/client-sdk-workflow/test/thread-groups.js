@@ -34,18 +34,18 @@ test('helpers: normalizeThreadGroupsValue', () => {
     unfavorite: { threads: [], has_more: false },
   }), {
     threads: [t], favorite: [t], unfavorite: [],
-    paging: { all: { has_more: true }, favorite: { has_more: undefined }, unfavorite: { has_more: false } },
+    has_more: { all: true, favorite: undefined, unfavorite: false },
   });
   // a single list response: every thread only
   assert.equal(normalizeThreadGroupsValue({ threads: [t], has_more: false }), {
-    threads: [t], paging: { all: { has_more: false } },
+    threads: [t], has_more: { all: false },
   });
   // a single list response of another group, e.g. a more page
   assert.equal(normalizeThreadGroupsValue([t], { group: THREAD_GROUP.FAVORITE }), {
-    favorite: [t], paging: { favorite: { has_more: undefined } },
+    favorite: [t], has_more: { favorite: undefined },
   });
   // already normalized: left alone
-  const normalized = { threads: [t], paging: {} };
+  const normalized = { threads: [t], has_more: {} };
   assert.is(normalizeThreadGroupsValue(normalized), normalized);
 });
 

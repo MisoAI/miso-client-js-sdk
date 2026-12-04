@@ -6,7 +6,7 @@ import { fields } from '../actor/index.js';
 import { getThreadRequest, ThreadOperations, mixinThreadOperationSupport } from './thread-operations.js';
 import { ROLE, STATUS, REQUEST_TYPE, THREAD_OPERATION, QUESTION_SOURCE, WORKFLOW_CONFIGURABLE } from '../constants.js';
 import { mergeRolesOptions, makeConfigurable } from './options/index.js';
-import { writeThreadAsRead, writeHasMoreExhaustionToData, writeAnswerInfoToInteraction } from './processors.js';
+import { writeThreadAsRead, writePagingToData, writeAnswerInfoToInteraction } from './processors.js';
 import { isThreadUnread, isUpdateMessage, hasPendingLiveMessage, settlePlaceholder, getUnsettledQuestionIds, mergeAnswersDataFromResponse, mergeOlderMessagesFromResponse, getThreadChanges, mergeMessages } from '../util/threads.js';
 
 const ROLES_OPTIONS = mergeRolesOptions(Workflow.ROLES_OPTIONS, {
@@ -218,7 +218,7 @@ class Conversation extends Workflow {
     // the latest thread page said `has_more: false`, or a failed page parked
     // the paging. Wiped with the data on a reload (a new session)
     const data = this._hub.states[fields.data()];
-    return !!(data && data.exhausted);
+    return !!(data && data.paging && data.paging.exhausted);
   }
 
   // lifecycle //
@@ -736,12 +736,8 @@ class Conversation extends Workflow {
     }
     switch (data.request && data.request.type) {
       case REQUEST_TYPE.THREAD:
-        // the exhaustion is the page's own word (has_more); the thread on
-        // display is read by definition
-        data = writeHasMoreExhaustionToData(data);
+        // the thread on display is read by definition
         return { ...data, value: writeThreadAsRead(data.value) };
-      case REQUEST_TYPE.MORE:
-        return writeHasMoreExhaustionToData(data);
       default:
         return data;
     }
@@ -757,18 +753,27 @@ class Conversation extends Workflow {
     return super._isRequestSettled(input, data, merged);
   }
 
+  // the paging state is stamped off the merged value's has_more (the
+  // latest thread page's word) and the failure parking carried over
   _mergeData(input, data, oldData) {
     data = super._mergeData(input, data, oldData);
+    data = this._mergeResponseOrPatch(input, data, oldData);
+    data = writePagingToData(data);
+    return data;
+  }
+
+  _mergeResponseOrPatch(input, data, oldData) {
     if (input.action) {
       return this._mergePatch(input, data, oldData);
     }
-    const type = input.request && input.request.type;
-    if (type === REQUEST_TYPE.ANSWERS) {
-      data = mergeAnswersDataFromResponse(data, oldData);
-    } else if (type === REQUEST_TYPE.MORE) {
-      data = mergeOlderMessagesFromResponse(input, data, oldData);
+    switch (input.request && input.request.type) {
+      case REQUEST_TYPE.ANSWERS:
+        return mergeAnswersDataFromResponse(data, oldData);
+      case REQUEST_TYPE.MORE:
+        return mergeOlderMessagesFromResponse(input, data, oldData);
+      default:
+        return data;
     }
-    return data;
   }
 
   // A patch carries its change only — the thread record, and the messages

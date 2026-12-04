@@ -328,6 +328,9 @@ class Workflow extends Component {
 
   _updateData(data) {
     const oldData = this._hub.states[fields.data()];
+    // a request's loading commit is told by the incoming data as is: the
+    // processing may derive a value for it (e.g. the search keywords)
+    const loadingCommit = isLoadingCommit(data);
     // derivation: everything derived off the incoming data itself
     data = this._defaultProcessData(data, oldData);
     for (const process of this._options.resolved.dataProcessor) {
@@ -345,7 +348,7 @@ class Workflow extends Component {
 
     // bookkeeping of the pending requests, off the incoming data — whether
     // or not the merge commits anything
-    this._trackPendingRequest(input, data, merged);
+    this._trackPendingRequest(input, data, merged, { loadingCommit });
 
     if (merged === oldData) {
       return; // the merge kept the current data as is: nothing to commit
@@ -395,14 +398,14 @@ class Workflow extends Component {
     return context.pendingRequests || (context.pendingRequests = new Set());
   }
 
-  _trackPendingRequest(input, data, merged) {
+  _trackPendingRequest(input, data, merged, { loadingCommit = false } = {}) {
     const { request } = input;
     if (!request) {
       return;
     }
     const pendingRequests = this._getPendingRequests(data.session);
     // the loading commit of a request: no value, no error yet
-    if (data.status === STATUS.LOADING && data.value === undefined) {
+    if (loadingCommit) {
       pendingRequests.add(request);
       return;
     }
@@ -647,3 +650,9 @@ Object.assign(Workflow, {
 });
 
 export default Workflow;
+
+// the loading commit of a request, as it comes in (before the processing):
+// the request alone, with no value and no error yet
+function isLoadingCommit({ request, value, error }) {
+  return !!request && value === undefined && error === undefined;
+}

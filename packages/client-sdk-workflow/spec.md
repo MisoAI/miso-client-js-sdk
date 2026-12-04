@@ -30,7 +30,7 @@ Methods that take the input don't need to fold it back into the data shape: `(in
 
 The workflow tracks its pending requests itself, off the data pipeline, never by asking the data actor: with custom data (`useApi(false)`, the integrator serving requests through `updateData()`), the actor knows nothing of them. The tracking lives in the session context, so a new session drops it.
 
-- A request's **loading commit** (input `request`, incoming status `loading`, no `value`) registers it as pending.
+- A request's **loading commit** (input `request`, no `value` and no `error`, told by the incoming data *before* processing, which may derive a value for it, e.g. the search keywords) registers it as pending.
 - A **response** to it (input `request`) settles it when `_isRequestSettled(input, data, merged)` holds: by default, the incoming data is neither `loading` nor `ongoing`. Conversation's answers request settles only when it fails or the merged data has no unsettled message left, since the polling streams on until then.
 - A response's `request` is matched to the pending one by identity. The request object is frozen at creation and never copied on its way through the hub and the data actor (the hub's `request` field carries `{ session, request }`), so the data actor's responses carry the very object. The workflow's `request` event carries it as is, as `{ request, session }` (the shape `updateData()` takes), so a custom data source passes it back the same way. A response without its request, or with a copy, never settles the pending one.
 - `_isPending(predicate)` asks whether a request of the current session matching the predicate is pending (e.g. one more page at a time).
@@ -81,6 +81,19 @@ Use the commons utils for this, not hand-written spreads:
 
 `ongoing` is driven by `finished === false` (`writeOngoingFromFinished`), not by `answer_stage`.
 
+## Paging
+
+A paged list (Search/HybridSearch, History per group, Conversation) splits its paging into a response fact and a derived state:
+
+- **`value.has_more`**: the latest page's word, a part of the response, so it lives in the value and merges like the rest of it. A single list carries a boolean; History's grouped value carries one per group (`has_more: { all, favorite, unfavorite }`), as it keys its lists per group. The chat-history responses state it themselves; a search-based response gets it in processing (`writeHasMoreToValue`), unless it states it already: more unless the page comes back short of its `rows`, or as long as the `total` (which the exclusion-based paging reduces to what is left).
+- **`paging`** (root, outside the value): the derived state, stamped after the merge (`writePagingToData`; History's `writeThreadGroupsToData` per group, under `paging[group]`):
+  - `failed`: a page failed for good (retries spent). Sticky within the session, set by the merge exceptions, cleared only by a new session. The current data stays on display at ready status, and the failure breaks the loop of a trigger re-arming into it.
+  - `exhausted`: no more pages will be loaded: `failed`, or `has_more === false`, or a workflow cap (the search-based `pagination.pageLimit`).
+  - `page` (search-based): the index of the last loaded page, from the request's `page` (absent means 0).
+- The cursor of the next page is derived from the data on display (History's `start`, Conversation's `after`, the search-based `exclude` and `page`), never kept on the workflow.
+- One page at a time: `_more()` asks `_isPending()` for a more request in flight, as the more request's loading commit keeps the current data — and its ready status — on display.
+- A view reads the paging state through its role mapping, as it lives outside the value (e.g. the search-based `more` role maps `data => data.paging`).
+
 ## Where data leaves the default merge
 
 Every `_mergeData` override calls `super._mergeData()` first, so "leaving the default merge" means the data is dropped before the pipeline, committed without a merge, or has the default result discarded or rebuilt by an exception.
@@ -99,11 +112,11 @@ Every `_mergeData` override calls `super._mergeData()` first, so "leaving the de
 | Workflow | Trigger | Outcome |
 |---|---|---|
 | Conversation | patch (`input.action`) | `_mergePatch` rebuilds from the current data: the thread record replaced, messages merged by key. Only the merged `metadata` comes from the default result. |
-| Conversation | answers request (`type: answers`) | loading → current data kept, nothing committed. Erroneous → current data with unsettled messages given the error mark. Ready → answers merged into the current messages, `exhausted` kept from the current data. |
-| Conversation | more request (`type: more`) | loading → current data kept. Erroneous → current data parked as `exhausted`. A stale `after` cursor → current data kept. Ready → page prepended to the current messages. |
+| Conversation | answers request (`type: answers`) | loading → current data kept, nothing committed. Erroneous → current data with unsettled messages given the error mark. Ready → answers merged into the current messages. |
+| Conversation | more request (`type: more`) | loading → current data kept. Erroneous → current data, paging parked as `failed`. A stale `after` cursor → current data kept. Ready → page prepended to the current messages, with its `has_more`. |
 | History | patch (`input.action`) | `_mergePatch` rebuilds from the current data: upsert/remove/rekey per group, then group stamping. |
-| History | more page (`type: more`, no action) | loading → current data kept. Erroneous → that group parked as `exhausted`. A stale `start` offset → current data kept. Ready → page appended to that group. |
-| Search / HybridSearch | more request (`payload.metadata.page`) | loading → current data kept. Erroneous → current data back at `ready`, `exhausted`. Ready → products appended, with `facet_counts`, `total` and `root_miso_id` kept from the current data. |
+| History | more page (`type: more`, no action) | loading → current data kept. Erroneous → that group's paging parked as `failed`. A stale `start` offset → current data kept. Ready → page appended to that group, with its `has_more[group]`. |
+| Search / HybridSearch | more request (`type: more`) | loading → current data kept. Erroneous → current data back at `ready`, paging parked as `failed`. Ready → products appended, with `facet_counts`, `total` and `root_miso_id` kept from the current data, the request's `page` written to `paging.page`. |
 
 ### Default merge with extras
 
