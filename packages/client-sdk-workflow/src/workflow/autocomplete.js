@@ -75,7 +75,6 @@ export default class Autocomplete extends Workflow {
     // start a new session
     this.restart();
     const { session } = this;
-    session.meta.input = args;
 
     // if input value is blank, emit empty response
     if (!getInputValue(args)) {
