@@ -2,6 +2,7 @@
 
 import Workflow from './base.js';
 import { fields, FeedbackActor } from '../actor/index.js';
+import { getSessionContext } from '../actor/sessions.js';
 import { ROLE, STATUS } from '../constants.js';
 import { processAffiliationData } from './affiliations.js';
 import { mergeRolesOptions, autoQuery as autoQueryFn, updateQueryParametersInUrl, DEFAULT_AUTO_QUERY_PARAM } from './options/index.js';
@@ -84,7 +85,7 @@ class AnswerBasedWorkflow extends Workflow {
     const eventName = done ? 'done' : erroneous ? 'error' : status;
 
     // answer-stage: off the main (answer) role's slice — see mappingAnswerData
-    const context = this._getSessionContext(session);
+    const context = getSessionContext(session);
     const oldAnswerStage = context.answerStage;
     const newAnswerStage = state.data && state.data.stage;
     if (newAnswerStage && newAnswerStage !== oldAnswerStage) {

@@ -1,6 +1,7 @@
 import { trimObj, isPlainObject, mergeShallow, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
 import { STATUS, ROLE, ACTION, EVENT_TYPE, REQUEST_TYPE, QUESTION_SOURCE, isPerformanceEventType, isProductRole } from '../constants.js';
 import { fields } from '../actor/index.js';
+import { getSessionContext } from '../actor/sessions.js';
 
 // role mappings //
 export function mappingSortData(_, { hub, workflowOptions = {} } = {}) {
@@ -386,12 +387,13 @@ export function writeSessionInfoToInteraction(payload, args) {
     return payload;
   }
   const now = args.now || Date.now();
+  const { requestAt } = getSessionContext(session);
   return mergeInteractions(payload, {
     context: {
       custom_context: {
         session_id: session.uuid,
         session_elapsed: now - session.startAt,
-        session_request_elapsed: session.meta.requestAt ? now - session.meta.requestAt : undefined,
+        session_request_elapsed: requestAt ? now - requestAt : undefined,
       },
     },
   });

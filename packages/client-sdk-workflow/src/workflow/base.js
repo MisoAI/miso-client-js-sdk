@@ -2,6 +2,7 @@
 
 import { Component, isNullLike, trimObj, mergeShallow, mergeInteractions } from '@miso.ai/commons';
 import { Hub, SessionMaker, DataActor, ViewsActor, InteractionsActor, TrackersActor, proxyTrackers, fields } from '../actor/index.js';
+import { getSessionContext } from '../actor/sessions.js';
 import * as sources from '../source.js';
 import { STATUS, ROLE, ACTION } from '../constants.js';
 import { WorkflowOptions, mergeApiOptions, makeConfigurable, getRoleMapping } from './options/index.js';
@@ -66,7 +67,6 @@ class Workflow extends Component {
       onUpdate: event => this._onHubUpdate(event),
       onEmit: event => this._onHubEmit(event),
     });
-    this._sessionContext = new WeakMap();
     this._pluginContext = {
       processInteractionPasses: [],
     };
@@ -119,14 +119,6 @@ class Workflow extends Component {
 
   _initSession() {
     this.restart();
-  }
-
-  _getSessionContext(session) {
-    let context = this._sessionContext.get(session);
-    if (!context) {
-      this._sessionContext.set(session, context = {});
-    }
-    return context;
   }
 
   // hub //
@@ -245,7 +237,7 @@ class Workflow extends Component {
   }
 
   _shallEmitLifecycleEvent(name, { session }) {
-    const context = this._getSessionContext(session);
+    const context = getSessionContext(session);
     const events = context.lifecycleEvents || (context.lifecycleEvents = new Set());
     const emitted = events.has(name);
     events.add(name);
@@ -272,8 +264,7 @@ class Workflow extends Component {
   }
 
   _writeRequestTimeToSession(timestamp, options) {
-    const { session } = this;
-    session.meta.requestAt = timestamp;
+    getSessionContext(this.session).requestAt = timestamp;
   }
 
   // data //
@@ -413,7 +404,7 @@ class Workflow extends Component {
   }
 
   _getPendingRequests(session) {
-    const context = this._getSessionContext(session);
+    const context = getSessionContext(session);
     return context.pendingRequests || (context.pendingRequests = new Set());
   }
 
