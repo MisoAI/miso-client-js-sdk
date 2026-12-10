@@ -1,5 +1,6 @@
 import AnswerBasedWorkflow from './answer-based.js';
 import { fields } from '../actor/index.js';
+import { ACTION } from '../constants.js';
 import { writeKeywordsToData, writeUnanswerableToData } from './processors.js';
 
 const ROLES_OPTIONS = AnswerBasedWorkflow.ROLES_OPTIONS;
@@ -20,9 +21,12 @@ export default class HybridSearchAnswer extends AnswerBasedWorkflow {
 
   _initSession() {} // no reset here, will manually reset later
 
+  // share the search's loading status: the search data, dispatched by the
+  // search (a propagation, not a request — the search's request is not the
+  // answer section's to track)
   _doLoading(input, data) {
     const { session } = this;
-    this.updateData({ ...data, ...input, session });
+    this.updateData({ ...data, ...input, session, action: { name: ACTION.PROPAGATE } });
   }
 
   // Start polling the answer of the question the search response names: the
@@ -38,7 +42,7 @@ export default class HybridSearchAnswer extends AnswerBasedWorkflow {
     const { session } = this;
     const { request } = input;
     this._writeQuestionId(questionId);
-    this.updateData({ value: { miso_id }, session });
+    this.updateData({ value: { miso_id }, session, action: { name: ACTION.PROPAGATE } });
     // forge the request
     const { page, ...metadata } = request.payload.metadata || {};
     const payload = {

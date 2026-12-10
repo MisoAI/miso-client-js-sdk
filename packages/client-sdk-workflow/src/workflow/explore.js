@@ -2,7 +2,7 @@
 
 import UnitWorkflow from './unit.js';
 import { fields } from '../actor/index.js';
-import { ROLE } from '../constants.js';
+import { ROLE, ACTION } from '../constants.js';
 import { mergeRolesOptions } from './options/index.js';
 import { enableUseLink, UseLinkMixin } from './use-link.js';
 import { makeAutocompletable } from './autocompletable.js';
@@ -123,7 +123,7 @@ class Explore extends UnitWorkflow {
     } else {
       // TODO: ad-hoc
       const { session } = this;
-      this.updateData({ session, request: {}, value: { related_questions: [] } });
+      this.updateData({ session, request: {}, action: { name: ACTION.RESPONSE }, value: { related_questions: [] } });
     }
     return this;
   }

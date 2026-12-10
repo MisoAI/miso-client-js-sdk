@@ -3,7 +3,7 @@
 import { asArray, mergeShallow, keepIdentity } from '@miso.ai/commons';
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
-import { ROLE, STATUS, REQUEST_TYPE, THREAD_OPERATION, THREAD_GROUP, WORKFLOW_CONFIGURABLE } from '../constants.js';
+import { ROLE, STATUS, ACTION, REQUEST_TYPE, THREAD_OPERATION, THREAD_GROUP, WORKFLOW_CONFIGURABLE } from '../constants.js';
 import { mergeRolesOptions, makeConfigurable } from './options/index.js';
 import { mixinThreadOperations, ThreadOperations } from './thread-operations.js';
 import {
@@ -276,7 +276,7 @@ class History extends Workflow {
       throw new Error(`threadId is required in select() call`);
     }
     const thread = this.get(threadId);
-    this._patchList({ name: 'select', threadId }, { selectedThreadId: threadId });
+    this._patchList({ name: ACTION.SELECT, threadId }, { selectedThreadId: threadId });
     this._emit('select', Object.freeze({ threadId, thread }));
     // a thread being created has no server identity to load: the placeholder
     // id never addresses the API, and the panel either already displays the
@@ -329,7 +329,7 @@ class History extends Workflow {
     if (!this.selectedId) {
       return;
     }
-    this._patchList({ name: 'deselect' }, { selectedThreadId: undefined });
+    this._patchList({ name: ACTION.DESELECT }, { selectedThreadId: undefined });
     this._emit('new', {});
     const peer = this._peer;
     peer && peer.new();
@@ -405,13 +405,13 @@ class History extends Workflow {
     if (!thread || thread === listed) {
       return;
     }
-    this._patchList({ name: 'patch-thread', threadId }, { upsert: [thread] });
+    this._patchList({ name: ACTION.PATCH_THREAD, threadId }, { upsert: [thread] });
   }
 
   // a deletion is not rolled back if it fails: the records stay off the
   // list until a hard reset (restart() + start()) brings the server's word
   _onThreadDeleted({ threadIds }) {
-    this._patchList({ name: 'delete-threads', remove: threadIds },
+    this._patchList({ name: ACTION.DELETE_THREADS, remove: threadIds },
       threadIds && threadIds.includes(this.selectedId) ? { selectedThreadId: undefined } : {});
     // a deleted thread's item subworkflow has nothing left to present
     const context = this._client.workflows._threadItems;
@@ -424,7 +424,7 @@ class History extends Workflow {
   }
 
   _onAllThreadsDeleted() {
-    this._patchList({ name: 'delete-all-threads', remove: this._allListedThreads.map(threadKeyOf) }, { selectedThreadId: undefined });
+    this._patchList({ name: ACTION.DELETE_ALL_THREADS, remove: this._allListedThreads.map(threadKeyOf) }, { selectedThreadId: undefined });
     const context = this._client.workflows._threadItems;
     context && context.reset();
   }
@@ -436,7 +436,7 @@ class History extends Workflow {
   // unfavorite one. The record has no thread id yet, so it is selected by
   // its placeholder id
   _onConversationNew(thread) {
-    this._patchList({ name: 'new-thread', placeholderId: thread.placeholder_id },
+    this._patchList({ name: ACTION.NEW_THREAD, placeholderId: thread.placeholder_id },
       { upsert: [thread], selectedThreadId: thread.placeholder_id });
   }
 
@@ -451,7 +451,7 @@ class History extends Workflow {
     // propagates into the same workflow the placeholder was keyed to
     const context = this._client.workflows._threadItems;
     context && context._resolvePlaceholder(placeholderId, threadId);
-    this._patchList({ name: 'resolve-thread', placeholderId, threadId, rekey: { [placeholderId]: threadId } }, {
+    this._patchList({ name: ACTION.RESOLVE_THREAD, placeholderId, threadId, rekey: { [placeholderId]: threadId } }, {
       upsert: [settlePlaceholder(listed, threadId)],
       ...(this.selectedId === placeholderId ? { selectedThreadId: threadId } : {}),
     });
@@ -473,7 +473,7 @@ class History extends Workflow {
     if (!listed && !record.thread_id) {
       return; // a placeholder not listed: nothing to place
     }
-    this._patchList({ name: 'touch-thread', threadId }, { upsert: [listed ? { ...listed, updated_at } : toListedThread(record)] });
+    this._patchList({ name: ACTION.TOUCH_THREAD, threadId }, { upsert: [listed ? { ...listed, updated_at } : toListedThread(record)] });
   }
 
   // data //
@@ -482,9 +482,9 @@ class History extends Workflow {
     if (!data.value) {
       return data;
     }
-    // a patch carries its change only, merged into the list past the
-    // processor passes (_mergePatch)
-    if (data.action) {
+    // only a response is taken in here: a patch carries its change only,
+    // merged into the list past the processor passes (_mergePatch)
+    if (data.action.name !== ACTION.RESPONSE) {
       return data;
     }
     // the value comes in the grouped shape already (the data source aligns
@@ -503,13 +503,18 @@ class History extends Workflow {
 
   _mergeData(input, data, oldData) {
     data = super._mergeData(input, data, oldData);
-    if (input.action) {
-      return this._mergePatch(input, data, oldData);
+    // the request flow (loading commits and responses) is routed by the
+    // request type; a new session's reset takes the default; anything else
+    // is a local patch
+    switch (input.action.name) {
+      case ACTION.REQUEST:
+      case ACTION.RESPONSE:
+        return isMorePage(input) ? this._appendThreadsFromMoreResponse(input, data, oldData) : data;
+      case ACTION.RESET:
+        return data;
+      default:
+        return this._mergePatch(input, data, oldData);
     }
-    if (isMorePage(input)) {
-      return this._appendThreadsFromMoreResponse(input, data, oldData);
-    }
-    return data;
   }
 
   // Merge a patch into the list on display. A patch carries its change only
@@ -641,7 +646,7 @@ class History extends Workflow {
     if (workflow.thread === thread) {
       return; // the very record on display already, nothing to propagate
     }
-    workflow.updateData({ session: workflow.session, value: thread });
+    workflow.updateData({ session: workflow.session, action: { name: ACTION.PROPAGATE }, value: thread });
   }
 
   // patch the list on display: the action names the change (and the keys to
@@ -667,8 +672,9 @@ class History extends Workflow {
 }
 
 // helpers //
-function isMorePage({ action, request }) {
-  return !action && !!request && request.type === REQUEST_TYPE.MORE;
+// of the request flow only: told by the request type
+function isMorePage({ request }) {
+  return !!request && request.type === REQUEST_TYPE.MORE;
 }
 
 // a value patch mapping each loaded group's list of records through fn

@@ -205,7 +205,7 @@ class Workflow extends Component {
     // hub dispatch (e.g. a thread-deleted event resetting the panel), where
     // a subscription to the session field would have its dispatch queued
     // past those commits
-    this.updateData({ session: this.session });
+    this.updateData({ session: this.session, action: { name: ACTION.RESET } });
     return this;
   }
 
@@ -259,7 +259,7 @@ class Workflow extends Component {
     // and carried alongside the session — { session, request }, the shape
     // updateData() takes — rather than merged with it
     const request = Object.freeze(mergeApiOptions(this._options.resolved.api, options));
-    this.updateData({ session, request });
+    this.updateData({ session, request, action: { name: ACTION.REQUEST } });
     this._hub.update(fields.request(), { session, request });
   }
 
@@ -272,7 +272,7 @@ class Workflow extends Component {
   // non-data ones (e.g. the chat-history thread operations) overrides this
   // to know when not to call updateData()
   _onResponse(response) {
-    this.updateData(response);
+    this.updateData({ ...response, action: { name: ACTION.RESPONSE } });
   }
 
   /**
@@ -286,10 +286,12 @@ class Workflow extends Component {
    * @param {Object} [data.request] - The request the data responds to, if
    *   any: the very `request` object of the `request` event. Like the action, it is meaningful to this update only: it is not
    *   kept in the committed data, but carried by the data event.
-   * @param {Object} [data.action] - What produced the update, when it is not
-   *   a response: a local patch of the current data names itself here (e.g.
-   *   `{ name: 'patch-thread', threadId }`), so the data pipeline can tell it
-   *   from a response.
+   * @param {Object} [data.action] - What produced the update, named by
+   *   `action.name`: `request` for a request's loading commit, `response` for
+   *   a response, or a local patch of the current data naming itself (e.g.
+   *   `{ name: 'patch-thread', threadId }`). When absent, as with custom data,
+   *   it is forged off the data: `request` for a request alone (no value and
+   *   no error), `response` otherwise.
    * @returns {this}
    * @throws {Error} If `data` or its session is missing.
    * @example
@@ -309,6 +311,10 @@ class Workflow extends Component {
     if (session.uuid !== this.session.uuid) {
       return; // ignore data for old session or inactive session
     }
+    // custom data comes without an action: forged off the data as is
+    if (!data.action) {
+      data = { ...data, action: forgeAction(data) };
+    }
 
     // compare revision to omit outdated data, if any
     const revision = getRevision(data);
@@ -326,9 +332,8 @@ class Workflow extends Component {
 
   _updateData(data) {
     const oldData = this._hub.states[fields.data()];
-    // a request's loading commit is told by the incoming data as is: the
-    // processing may derive a value for it (e.g. the search keywords)
-    const loadingCommit = isLoadingCommit(data);
+    // a request's loading commit is told by its action
+    const loadingCommit = data.action.name === ACTION.REQUEST;
     // derivation: everything derived off the incoming data itself
     data = this._defaultProcessData(data, oldData);
     for (const process of this._options.resolved.dataProcessor) {
@@ -661,8 +666,10 @@ Object.assign(Workflow, {
 
 export default Workflow;
 
-// the loading commit of a request, as it comes in (before the processing):
-// the request alone, with no value and no error yet
-function isLoadingCommit({ request, value, error }) {
-  return !!request && value === undefined && error === undefined;
+// the action of data coming without one (custom data), told by the data as
+// is: a request's loading commit is the request alone, with no value and no
+// error yet; anything else is taken as a response
+function forgeAction({ request, value, error }) {
+  const loading = !!request && value === undefined && error === undefined;
+  return { name: loading ? ACTION.REQUEST : ACTION.RESPONSE };
 }

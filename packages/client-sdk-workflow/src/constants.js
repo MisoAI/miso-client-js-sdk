@@ -76,10 +76,36 @@ export function isProductRole(role) {
 }
 
 // the names of the data update actions the workflows make themselves (the
-// local patches name themselves at their call sites)
+// local patches name themselves at their call sites). Every updateData() call
+// carries an action; one called without (custom data from the integrator) is
+// given a request or response action (see Workflow#updateData)
 export const ACTION = Object.freeze({
+  // a new session's first commit, wiping the data (see Workflow#restart)
+  RESET: 'reset',
+  // a request's loading commit (see Workflow#_request)
+  REQUEST: 'request',
+  // a response to a request, or data standing in for one
+  RESPONSE: 'response',
   // an edit of a writable role (see Workflow#_writeRoleData)
   WRITE: 'write',
+  // state dispatched into a subworkflow by its superworkflow: a record into
+  // an item subworkflow, the search's into the hybrid search answer section
+  PROPAGATE: 'propagate',
+  // a new session's placeholder thread commit, the conversation's
+  // new-thread mode (see Conversation#_loadPlaceholder)
+  LOAD_PLACEHOLDER: 'load-placeholder',
+  // local patches of the chat-history workflows' data (Conversation, History)
+  SEND: 'send',
+  PATCH_LIVE_MESSAGE: 'patch-live-message',
+  RESOLVE_LIVE_MESSAGE: 'resolve-live-message',
+  PATCH_THREAD: 'patch-thread',
+  SELECT: 'select',
+  DESELECT: 'deselect',
+  DELETE_THREADS: 'delete-threads',
+  DELETE_ALL_THREADS: 'delete-all-threads',
+  NEW_THREAD: 'new-thread',
+  RESOLVE_THREAD: 'resolve-thread',
+  TOUCH_THREAD: 'touch-thread',
 });
 
 export const EVENT_TYPE = Object.freeze({

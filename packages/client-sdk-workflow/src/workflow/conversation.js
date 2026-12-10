@@ -4,7 +4,7 @@ import { trimObj, uuidv4, mergeShallow, mergeInteractions, API } from '@miso.ai/
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
 import { getThreadRequest, ThreadOperations, mixinThreadOperationSupport } from './thread-operations.js';
-import { ROLE, STATUS, REQUEST_TYPE, THREAD_OPERATION, QUESTION_SOURCE, WORKFLOW_CONFIGURABLE } from '../constants.js';
+import { ROLE, STATUS, ACTION, REQUEST_TYPE, THREAD_OPERATION, QUESTION_SOURCE, WORKFLOW_CONFIGURABLE } from '../constants.js';
 import { mergeRolesOptions, makeConfigurable } from './options/index.js';
 import { writeThreadAsRead, writePagingToData, writeAnswerInfoToInteraction } from './processors.js';
 import { isThreadUnread, isUpdateMessage, hasPendingLiveMessage, settlePlaceholder, getUnsettledQuestionIds, mergeAnswersDataFromResponse, mergeOlderMessagesFromResponse, getThreadChanges, mergeMessages } from '../util/threads.js';
@@ -361,7 +361,7 @@ class Conversation extends Workflow {
     });
     this.updateData({
       session: data.session,
-      action: { name: 'send', placeholderId: message.placeholder_id },
+      action: { name: ACTION.SEND, placeholderId: message.placeholder_id },
       value: {
         ...(placeholder ? { thread: placeholder } : thread ? { thread } : {}),
         messages: [message],
@@ -408,7 +408,7 @@ class Conversation extends Workflow {
     }
     this.updateData({
       session: data.session,
-      action: { name: 'patch-live-message', placeholderId },
+      action: { name: ACTION.PATCH_LIVE_MESSAGE, placeholderId },
       value: { messages: [{ ...value, placeholder_id: placeholderId }] },
     });
   }
@@ -520,7 +520,7 @@ class Conversation extends Workflow {
 
   _loadPlaceholder() {
     const { session } = this;
-    this.updateData({ session, value: { thread: { placeholder: true }, messages: [] } });
+    this.updateData({ session, action: { name: ACTION.LOAD_PLACEHOLDER }, value: { thread: { placeholder: true }, messages: [] } });
   }
 
   // thread events //
@@ -568,7 +568,7 @@ class Conversation extends Workflow {
     }
     const thread = fn(data.value.thread);
     if (thread !== data.value.thread) {
-      this.updateData({ session: data.session, action: { name: 'patch-thread', threadId }, value: { thread } });
+      this.updateData({ session: data.session, action: { name: ACTION.PATCH_THREAD, threadId }, value: { thread } });
     }
   }
 
@@ -701,7 +701,7 @@ class Conversation extends Workflow {
     this._writeRequestTimeToSession(Date.now(), options);
     const { session } = this;
     const request = Object.freeze(options);
-    this.updateData({ session, request });
+    this.updateData({ session, request, action: { name: ACTION.REQUEST } });
     this._hub.update(fields.request(), { session, request });
   }
 
@@ -731,7 +731,7 @@ class Conversation extends Workflow {
   // processors, so each piece of data runs through them exactly once.
   _defaultProcessData(data, oldData) {
     data = super._defaultProcessData(data, oldData);
-    if (!data.value || data.action) {
+    if (!data.value || data.action.name !== ACTION.RESPONSE) {
       return data;
     }
     switch (data.request && data.request.type) {
@@ -762,10 +762,23 @@ class Conversation extends Workflow {
     return data;
   }
 
+  // the request flow (loading commits and responses) is routed by the
+  // request type; a new session's own commits (the reset, the placeholder
+  // thread) take the default; anything else is a local patch
   _mergeResponseOrPatch(input, data, oldData) {
-    if (input.action) {
-      return this._mergePatch(input, data, oldData);
+    switch (input.action.name) {
+      case ACTION.REQUEST:
+      case ACTION.RESPONSE:
+        return this._mergeResponse(input, data, oldData);
+      case ACTION.RESET:
+      case ACTION.LOAD_PLACEHOLDER:
+        return data;
+      default:
+        return this._mergePatch(input, data, oldData);
     }
+  }
+
+  _mergeResponse(input, data, oldData) {
     switch (input.request && input.request.type) {
       case REQUEST_TYPE.ANSWERS:
         return mergeAnswersDataFromResponse(data, oldData);
@@ -791,7 +804,7 @@ class Conversation extends Workflow {
     const oldValue = oldData.value;
     const messages = patch.messages ? mergeMessages(oldValue.messages || [], { upsert: patch.messages }, {
       merge: mergeShallow,
-      within: () => action.name !== 'patch-live-message',
+      within: () => action.name !== ACTION.PATCH_LIVE_MESSAGE,
     }) : oldValue.messages;
     const thread = patch.thread || oldValue.thread;
     const value = mergeShallow(oldValue, { thread, messages });
@@ -803,7 +816,7 @@ class Conversation extends Workflow {
     // a page response may bring answer contents to fetch — and only a page
     // response: the answers request's own loading commit lands here before
     // the request is served, so checking on it would re-issue the request
-    const type = !input.action && input.request && input.request.type;
+    const type = input.action.name === ACTION.RESPONSE && input.request && input.request.type;
     if (type === REQUEST_TYPE.THREAD || type === REQUEST_TYPE.MORE) {
       this._requestAnswersIfNecessary();
     }
@@ -873,7 +886,7 @@ class Conversation extends Workflow {
     if (workflow.message === message) {
       return; // the very record on display already, nothing to propagate
     }
-    workflow.updateData({ session: workflow.session, value: message });
+    workflow.updateData({ session: workflow.session, action: { name: ACTION.PROPAGATE }, value: message });
   }
 
   // Opening a thread marks it as read, right at load time. The unread state
@@ -907,7 +920,7 @@ class Conversation extends Workflow {
     if (!this.destroyed && thread && thread.placeholder_id === placeholderId) {
       this.updateData({
         session: data.session,
-        action: { name: 'resolve-live-message', placeholderId, questionId },
+        action: { name: ACTION.RESOLVE_LIVE_MESSAGE, placeholderId, questionId },
         value: { thread: settlePlaceholder(thread, questionId) },
       });
     }
