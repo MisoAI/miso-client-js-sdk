@@ -17,7 +17,10 @@ function visitor(node) {
     return;
   }
   try {
-    const url = new URL(href, window.location.href);
+    // about:srcdoc (srcdoc iframe) is not a valid base URL, so fall back to a dummy base
+    // only the query and hash of the href are used, so the base doesn't matter
+    const base = window.location.href === 'about:srcdoc' ? 'http://localhost/' : window.location.href;
+    const url = new URL(href, base);
     const q = url.searchParams.get('q');
     if (!q || url.hash !== '#follow-up') {
       return;
