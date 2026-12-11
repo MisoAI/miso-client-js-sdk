@@ -1,3 +1,110 @@
+# Actions by user operation
+
+What the user (or the page, or the integrator's code on their behalf) does, the workflow method it lands on, and the actions it commits to the data layer, in order. Action names are those of `ACTION` in `constants.js` (see [Input](#input)); `request` → `response` stands for a request's loading commit followed by its response(s), streamed or polled responses committing `response` repeatedly.
+
+Every workflow commits `reset` once at construction (`_initSession()` → `restart()`), before anything the user does. Operations that land on no data commit (an impression, a citation click, navigating away through `useLink()`) are left out.
+
+## Ask
+
+| User operation | Method | Actions |
+|---|---|---|
+| Page load with the query in the URL (`?q=`; the ask combo calls it on the root workflow) | `autoQuery()` → `query({ q, qs })` | `reset`, `request` → `response` |
+| Submit a question in the search box (`submit` on the query role) | `_onQuerySubmit()` → `query({ q })` | `reset`, `request` → `response` |
+| Show the answer of an existing question | `query({ questionId })` | `reset`, `request` → `response` |
+| Click an inline follow-up link in the answer (`follow-up-click`) | `_onFollowUpClick()` → `getOrCreateNext().query({ q, qs })` | On the follow-up workflow: `reset`, `request` → `response` (its own follow-up, if any, destroyed) |
+| Select a suggested follow-up question (`select` on `follow_up_questions`) | `_onFollowUpQuestionSelect()` → `getOrCreateNext().query({ q, qs })` | Same as above |
+| Select a query suggestion (`select` on `query_suggestions`) | `_onQuerySuggestionSelect()` → `query({ q, qs })` | `reset`, `request` → `response` |
+| Give or take back feedback (`change` on the feedback role) | `_writeRoleData(ROLE.FEEDBACK, event)` | `write` |
+| Programmatic restart | `restart()` | `reset` |
+
+With `useLink()` set, `query()` navigates to the answer page instead: no data commit.
+
+## Search
+
+| User operation | Method | Actions |
+|---|---|---|
+| Page load with the query in the URL (`?q=`) | `autoQuery()` → `query({ q })` | `reset`, `request` → `response` |
+| Submit a query in the search box (`submit` on the query role) | `_onQuerySubmit()` → `query({ q })` | `reset`, `request` → `response` (filters reset) |
+| Apply facets (the facets layout's `filters.apply()`) | hub `filters` → `_refine()` | `reset`, `request` → `response` |
+| Select a sort option (`select` on the sort role) | `_handleSortSelect()` → `filters.apply()` → `_refine()` | `reset`, `request` → `response` |
+| Scroll to the infinite scroll trigger, or click the more button | hub `more` → `_more()` | `request` → `response` (same session; see [Paging](#paging)) |
+
+## HybridSearch
+
+As Search, with the answer section (HybridSearchAnswer) in tow:
+
+| User operation | Method | Actions |
+|---|---|---|
+| Page load with the query in the URL, or submit a query | `autoQuery()` / `_onQuerySubmit()` → `query({ q })` | Search: `reset`, `request` → `response`. Answer section: `reset`, then `propagate` (the search's loading commit, `_doLoading()`), then on the search response `propagate` (`{ miso_id }`, `_queryWithQuestionId()`) and the polled answers as `response` (the forged polling request has no loading commit) |
+| Apply facets, or select a sort option | `_refine()` | Search: `reset`, `request` → `response`. The answer section is left as it is (a refine request asks for no answer) |
+| Scroll to the infinite scroll trigger, or click the more button | `_more()` | Search: `request` → `response`. The answer section is left as it is |
+
+## Explore
+
+| User operation | Method | Actions |
+|---|---|---|
+| Page load (the integrator starts the workflow, after `useLink()`) | `start()` | `request` → `response` (in the construction session) |
+| Page load, without related questions | `start({ relatedQuestions: false })` | `response` (forged, with empty `related_questions`) |
+| Submit a question in the search box, or click a related question | `_onQuerySubmit()` → `query()`, `_onRelatedQuestionsClick()` | None: navigates to the answer page through the link function |
+
+## Recommendation
+
+| User operation | Method | Actions |
+|---|---|---|
+| Page load (the integrator starts the workflow) | `start()` | `request` → `response` (in the construction session) |
+| Programmatic reload | `restart()` then `start()` | `reset`, `request` → `response` |
+
+## Autocomplete
+
+| User operation | Method | Actions |
+|---|---|---|
+| Type in the search box of an Ask, Explore, Search or HybridSearch (hub `input` of the superworkflow, debounced) | `_query(args)` | `reset`, `request` → `response`, committed into the superworkflow's `completions` field (step 6). A blank input commits nothing through the pipeline: it writes an `initial` state straight into `completions` |
+
+## History
+
+| User operation | Method | Actions |
+|---|---|---|
+| Page load (the integrator starts the workflow) | `start()` | `request` → `response` (every group in one request; only from status `initial`) |
+| Scroll to a group's infinite scroll trigger | hub `more` → `_more(group)` | `request` → `response` (same session) |
+| Click a thread in the list (`select` on the threads role) | `_onViewThreadsSelect()` → `select(threadId)` | `select`; Conversation loads the thread (see [Conversation](#conversation)) |
+| Click the new-chat button (`submit` on the new-thread role) | `_onViewNewThreadSubmit()` | `deselect` (only with a selection); Conversation starts a new thread |
+| Rename, favorite / unfavorite, subscribe / unsubscribe a thread (the thread item's menu and star, or the list's `rename` event) | `rename()`, `favorite()`, `subscribe()`, `unsubscribe()` | No commit for the operation request itself; its `thread` event commits `patch-thread` on both panels (where the thread is listed / on display). On failure, `patch-thread` again on both, rolling it back |
+| Delete a thread (the thread item's menu, or the list's `delete` event) | `delete(threadIds)` | Off the `thread` event: `delete-threads` here; Conversation resets if it has the thread on display |
+| Delete all threads | `deleteAll()` | Off the `thread` event: `delete-all-threads` here; Conversation resets if a thread is on display |
+| Ask a question in the conversation panel with no thread loaded | Conversation `send()` → `_onConversationNew()` | `new-thread` (the placeholder listed and selected) |
+| The new thread's first question gets its id | Conversation `_resolveLiveMessage()` → `_onConversationResolve()` | `resolve-thread` |
+| Ask a question in a loaded thread | Conversation `send()` → `_onConversationActivity()` | `touch-thread` |
+| Hard reload | `restart()` then `start()` | `reset`, `request` → `response` |
+
+## Conversation
+
+Construction and every restart commit `reset` followed by `load-placeholder` (new-thread mode).
+
+| User operation | Method | Actions |
+|---|---|---|
+| Click a thread in the history list | History `select()` → `_onThreadSelect()` → `load(threadId)` | `reset`, `load-placeholder`, then the mark-as-read operation's `patch-thread` (both panels), `request` → `response` (the head page), then, with messages to answer, the answers poll `request` → `response` (repeated until settled) |
+| Scroll up to the infinite scroll trigger | hub `more` → `_more()` | `request` → `response` (an older page, same session), then the answers poll if needed |
+| Submit a question (`submit` on the query role) | `_onQuerySubmit()` → `send(question)` | `send` (the optimistic live message; History: `new-thread` or `touch-thread`), then `patch-live-message` per streamed value of the message workflow; for a new thread, `resolve-live-message` once the question id arrives (History: `resolve-thread`) |
+| Click an inline follow-up link, or select a suggested follow-up question, in a message | MessageItem `_onFollowUpClick()` / `_onFollowUpQuestionSelect()` → `_submitFollowUpQuestion()` → `send()` | As submitting a question (held while a message is still answering) |
+| Click the new-chat button | History `_onViewNewThreadSubmit()` → `new()` | `reset`, `load-placeholder` (none if already on an untouched new thread) |
+| Rename, favorite / unfavorite, subscribe / unsubscribe the thread on display (the header's widgets) | `rename()`, `favorite()`, `subscribe()`, `unsubscribe()` | Off the `thread` event: `patch-thread` on both panels; on failure, `patch-thread` rolling it back |
+| Delete the thread on display (the header's delete button, confirmed) | `_onViewDeleteSubmit()` → `delete()` | Off the `thread` event: `reset`, `load-placeholder` here; History: `delete-threads` |
+
+## MessageItem
+
+| User operation | Method | Actions |
+|---|---|---|
+| Submit a question in the conversation (live message) | Conversation `send()` → `post(message)` → `query()` | `reset`, `request` → `response` (the streamed answer) |
+| Any Conversation commit touching a non-live message on display | Conversation `_dispatchDataToMessageWorkflows()` | `propagate` (the message record) |
+| Give or take back feedback on a message | `_writeRoleData(ROLE.FEEDBACK, event)` | `write` |
+
+## ThreadItem
+
+| User operation | Method | Actions |
+|---|---|---|
+| Any History commit touching a listed thread | History `_dispatchDataToThreadWorkflows()` | `propagate` (the thread record) |
+| Rename, delete, favorite, subscribe / unsubscribe from the item | `_onView*()` → History's id-based operation | None on the item: History's own commits propagate in |
+
 # Workflow data pipeline spec
 
 How data enters a workflow's data layer (the `data` hub field) through `updateData()`, and how it merges into the current data. The code lives in `src/workflow/base.js` (`updateData()`, `_updateData()`, `_mergeData()`), with the passes in `src/workflow/processors.js` and the identity utils in `@miso.ai/commons` (`src/objects.js`).
