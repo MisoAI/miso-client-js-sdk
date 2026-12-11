@@ -166,6 +166,9 @@ export default class TypewriterLayout extends ProgressiveLayout {
 
   // event //
   _onClick(event) {
+    if (event.button !== 0) {
+      return; // only left click
+    }
     const { target } = event;
 
     // citation link click

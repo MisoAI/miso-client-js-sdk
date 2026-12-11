@@ -243,9 +243,6 @@ class AnswerBasedWorkflow extends Workflow {
   }
 
   _onAnswerCitationClick({ index, event }) {
-    if (event.button !== 0) {
-      return; // only left click
-    }
     if (isTracked(event)) {
       return;
     }
@@ -263,9 +260,6 @@ class AnswerBasedWorkflow extends Workflow {
   }
 
   _onAnswerLinkClick({ event, ...item }) {
-    if (event.button !== 0) {
-      return; // only left click
-    }
     if (isTracked(event)) {
       return;
     }

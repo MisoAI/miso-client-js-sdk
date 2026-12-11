@@ -626,10 +626,7 @@ class Conversation extends Workflow {
   // an inline follow-up link inside a message answer, delegated here by the
   // message workflow — answer-content interactions themselves live on the
   // message item subworkflows
-  _onFollowUpClick({ q, event } = {}) {
-    if (event.button !== 0) {
-      return; // only left click
-    }
+  _onFollowUpClick({ q } = {}) {
     this._submitFollowUpQuestion({ q, qs: QUESTION_SOURCE.INLINE_QUESTION_LINK });
   }
 
