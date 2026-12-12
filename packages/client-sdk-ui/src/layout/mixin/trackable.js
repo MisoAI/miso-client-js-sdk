@@ -1,7 +1,7 @@
-import { mixin } from '@miso.ai/commons';
+import { mixin, findInAncestors } from '@miso.ai/commons';
 import Bindings from '../../util/bindings.js';
 import Viewables from '../../util/viewables.js';
-import { validateClick, markAsTracked } from '@miso.ai/client-sdk-workflow';
+import { isTracked, markAsTracked } from '@miso.ai/client-sdk-workflow';
 
 export function makeTrackable(prototype) {
   mixin(prototype, TrackableMixin.prototype);
@@ -78,7 +78,7 @@ export class TrackableMixin {
 
   _trackClick(event, binding) {
     const { click: options } = this._view.tracker.options || {};
-    if (validateClick(options, event, binding)) {
+    if (validateClick(options, event)) {
       markAsTracked(event);
       this._view.tracker.click([binding.value]);
     }
@@ -89,4 +89,38 @@ export class TrackableMixin {
     this._untrackViewables(unbounds);
   }
 
+}
+
+function validateClick(options = {}, event) {
+  if (!options) {
+    return false;
+  }
+
+  if (typeof options.validate === 'function') {
+    return options.validate(event);
+  }
+
+  if (options.lenient) {
+    return true;
+  }
+
+  // standard criteria
+  // 1. each event can only be tracked once
+  if (isTracked(event)) {
+    return false;
+  }
+  // 2. it must be a left click
+  if (event.button !== 0) {
+    return false;
+  }
+  // 3. event default must not be prevented
+  if (event.defaultPrevented) {
+    return false;
+  }
+  // 4. must go through a real link
+  if (!findInAncestors(event.target, element => (element.tagName === 'A' && element.href) || undefined)) {
+    return false;
+  }
+
+  return true;
 }

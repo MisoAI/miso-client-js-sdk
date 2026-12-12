@@ -1,4 +1,4 @@
-import { findInAncestors, trimObj } from '@miso.ai/commons';
+import { trimObj } from '@miso.ai/commons';
 
 const TRACKED = Symbol.for('miso:tracked');
 
@@ -53,38 +53,4 @@ export function normalizeTrackerOptions(options) {
     viewable: mergeOptions(DEFAULT_TRACKER_OPTIONS.viewable, viewable),
     click: mergeOptions(DEFAULT_TRACKER_OPTIONS.click, click),
   });
-}
-
-export function validateClick(options = {}, event) {
-  if (!options) {
-    return false;
-  }
-
-  if (typeof options.validate === 'function') {
-    return options.validate(event);
-  }
-
-  if (options.lenient) {
-    return true;
-  }
-
-  // standard criteria
-  // 1. each event can only be tracked once
-  if (isTracked(event)) {
-    return false;
-  }
-  // 2. it must be a left click
-  if (event.button !== 0) {
-    return false;
-  }
-  // 3. event default must not be prevented
-  if (event.defaultPrevented) {
-    return false;
-  }
-  // 4. must go through a real link
-  if (!findInAncestors(event.target, element => (element.tagName === 'A' && element.href) || undefined)) {
-    return false;
-  }
-
-  return true;
 }
