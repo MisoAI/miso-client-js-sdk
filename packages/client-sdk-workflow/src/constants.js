@@ -15,6 +15,7 @@ export const ROLE = Object.freeze({
   QUESTION: 'question',
   ANSWER: 'answer',
   REASONING: 'reasoning',
+  REASONING_BOX: 'reasoning_box',
   IMAGES: 'images',
   SOURCES: 'sources',
   RELATED_RESOURCES: 'related_resources',

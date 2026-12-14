@@ -46,10 +46,8 @@ class Sections extends _Sections {
     const classes = [];
     reasoningOptions.expand && classes.push('expanded');
     return container(options, { name: 'reasoning', visibleWhen: 'nonempty' }, [
-      element('miso-stub', {
+      element('miso-reasoning-box', {
         classes,
-        trait: 'collapsible',
-        'data-role': 'reasoning-box',
       }, [
         element('div', {
           classes: ['miso-collapsible__header'],

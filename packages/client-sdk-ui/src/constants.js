@@ -41,6 +41,7 @@ export const LAYOUT_TYPE = Object.freeze({
   MORE_BUTTON: 'more-button',
   BUTTON: 'button',
   CHECKBOX: 'checkbox',
+  COLLAPSIBLE: 'collapsible',
   FEEDBACK: 'feedback',
   TEXT: 'text',
   QUESTION: 'question',

@@ -12,6 +12,7 @@ import { loadStylesIfNecessary } from './styles.js';
 import confirm from './util/confirm.js';
 import prompt from './util/prompt.js';
 import notify from './util/notify.js';
+import { patchLegacyReasoningBox } from './util/legacy.js';
 
 import MisoContainerElement from './element/container/miso-container.js';
 import MisoContextElement from './element/context/miso-context.js';
@@ -107,6 +108,7 @@ export default class UiPlugin extends Component {
     defineValues(client, {
       ui: new Ui(this, client),
     });
+    client.on('postworkflow', patchLegacyReasoningBox);
   }
 
 }

@@ -16,6 +16,8 @@ const ROLES_OPTIONS = mergeRolesOptions(Workflow.ROLES_OPTIONS, {
   mappings: {
     [ROLE.ANSWER]: mappingAnswerData,
     [ROLE.REASONING]: mappingReasoningData,
+    // the box wrapping the reasoning: presentation only, done when the reasoning is
+    [ROLE.REASONING_BOX]: mappingReasoningData,
     // the user's rating of the answer, root-level state beside the response
     // ('helpful', 'unhelpful', or undefined when unselected): a new session
     // starts unrated

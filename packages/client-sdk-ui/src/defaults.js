@@ -84,6 +84,7 @@ export const defaultLayouts = Object.freeze({
     ...ANSWER_BASED_LAYOUTS,
     [ROLE.QUERY]: [LAYOUT_TYPE.SEARCH_BOX, { placeholder: 'Ask a question', templates: { buttonIcon: 'send' } }],
     [ROLE.REASONING]: LAYOUT_TYPE.TYPEWRITER,
+    [ROLE.REASONING_BOX]: LAYOUT_TYPE.COLLAPSIBLE,
     [ROLE.RELATED_RESOURCES]: [LAYOUT_TYPE.LIST, { incremental: true, itemType: 'article' }],
     [ROLE.QUERY_SUGGESTIONS]: LAYOUT_TYPE.OPTION_LIST,
     [ROLE.FOLLOW_UP_QUESTIONS]: LAYOUT_TYPE.OPTION_LIST,

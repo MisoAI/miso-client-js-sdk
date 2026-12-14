@@ -3,13 +3,13 @@
 import { defineValues, trimObj, mergeInteractions } from '@miso.ai/commons';
 import AnswerBasedWorkflow from './answer-based.js';
 import { fields } from '../actor/index.js';
-import { ROLE, STATUS, QUESTION_SOURCE } from '../constants.js';
+import { ROLE, QUESTION_SOURCE } from '../constants.js';
 import { mergeRolesOptions } from './options/index.js';
 import { writeQuestionSourceToPayload, mappingSuggestionsData, mappingFollowUpQuestionsData, isAnswerPending } from './processors.js';
 import { makeAutocompletable } from './autocompletable.js';
 
 const ROLES_OPTIONS = mergeRolesOptions(AnswerBasedWorkflow.ROLES_OPTIONS, {
-  members: [ROLE.REASONING, ROLE.RELATED_RESOURCES, ROLE.QUERY_SUGGESTIONS, ROLE.FOLLOW_UP_QUESTIONS],
+  members: [ROLE.REASONING, ROLE.REASONING_BOX, ROLE.RELATED_RESOURCES, ROLE.QUERY_SUGGESTIONS, ROLE.FOLLOW_UP_QUESTIONS],
   mappings: {
     [ROLE.QUERY_SUGGESTIONS]: mappingSuggestionsData,
     [ROLE.FOLLOW_UP_QUESTIONS]: mappingFollowUpQuestionsData,
@@ -50,7 +50,6 @@ class Ask extends AnswerBasedWorkflow {
     super._initSubscriptions(args);
     this._unsubscribes = [
       ...this._unsubscribes,
-      this._hub.on(fields.view(ROLE.REASONING), state => this._onReasoningViewUpdate(state)),
       this._views.on(ROLE.ANSWER, 'follow-up-click', event => this._onFollowUpClick(event)),
       this._views.on(ROLE.FOLLOW_UP_QUESTIONS, 'select', event => this._onFollowUpQuestionSelect(event)),
       this._views.on(ROLE.QUERY_SUGGESTIONS, 'select', event => this._onQuerySuggestionSelect(event)),
@@ -148,17 +147,6 @@ class Ask extends AnswerBasedWorkflow {
     }
     for (const view of next._views.getAll(ROLE.QUERY_SUGGESTIONS)) {
       view.refresh();
-    }
-  }
-
-  // view //
-  _onReasoningViewUpdate({ status, ongoing }) {
-    if (status !== STATUS.READY || ongoing) {
-      return;
-    }
-    for (const view of this._views.getAll(ROLE.REASONING)) {
-      const element = view.element && view.element.closest('[data-role="reasoning-box"]');
-      element && element.classList.add('done');
     }
   }
 
