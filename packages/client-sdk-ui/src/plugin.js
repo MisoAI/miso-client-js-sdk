@@ -12,6 +12,7 @@ import { loadStylesIfNecessary } from './styles.js';
 import confirm from './util/confirm.js';
 import prompt from './util/prompt.js';
 import notify from './util/notify.js';
+import * as page from './util/page.js';
 import { patchLegacyReasoningBox } from './util/legacy.js';
 
 import MisoContainerElement from './element/container/miso-container.js';
@@ -38,9 +39,10 @@ export default class UiPlugin extends Component {
     addSubtree(this);
 
     // make sure the workflow plugin is installed, then provide the layout
-    // registry and seed the default layout options
+    // registry and the browser page, and seed the default layout options
     MisoClient.plugins.use(WorkflowPlugin);
     context.workflows.plugin.setLayouts(this.layouts);
+    context.workflows.plugin.setPage(page);
     this._seedWorkflowDefaults(context.workflows.defaults);
 
     MisoClient.on('create', this._injectClient.bind(this));
@@ -109,8 +111,16 @@ export default class UiPlugin extends Component {
       ui: new Ui(this, client),
     });
     client.on('postworkflow', patchLegacyReasoningBox);
+    // sync the view sizes of the client's live workflows as the page resizes
+    window.addEventListener('resize', () => syncSize(client));
   }
 
+}
+
+function syncSize(client) {
+  for (const workflow of client.workflows.all) {
+    workflow._views.syncSize();
+  }
 }
 
 function createUiPluginContext(plugin, ui, MisoClient) {

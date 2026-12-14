@@ -10,6 +10,8 @@ The workflow layer (workflow classes, actors, hub, default-options store) lives 
 UiPlugin ('std:ui', singleton)
  ├─ ensures WorkflowPlugin ('std:workflow') is installed
  ├─ provides its Layouts registry to the workflow plugin (setLayouts)
+ ├─ provides the browser page behind useLink()/autoQuery() (setPage, util/page.js)
+ ├─ syncs the view sizes of each client's live workflows (client.workflows.all) on window resize
  ├─ seeds default layout options (defaults.js) + ask followUp template
  │  into the workflow plugin's defaults store
  ├─ Layouts registry (layout classes, keyed by type)

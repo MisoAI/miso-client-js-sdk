@@ -15,7 +15,9 @@ import * as sources from './source.js';
  * thread events of the chat-history panels — `thread` for an operation,
  * `error` for one that failed. Either way the payload names the source
  * `workflow`, and a thread event is marked as such: `{ workflow,
- * threadEvent: true, ...event }`.
+ * threadEvent: true, ...event }`. It also keeps the list of the live
+ * workflows of the client (`all`), each added at creation and removed once
+ * destroyed.
  *
  * @extends Component
  */
@@ -25,12 +27,31 @@ class Workflows extends Component {
     super('workflows', client);
     this._plugin = plugin;
     this._client = client;
+    this._all = new Set();
 
     defineValues(this, {
       sources: {
         api: sources.api(client),
       },
     });
+  }
+
+  /**
+   * All the live workflows of the client, of every kind: created and not yet
+   * destroyed, subworkflows included.
+   *
+   * @type {Workflow[]}
+   */
+  get all() {
+    return [...this._all];
+  }
+
+  _addWorkflow(workflow) {
+    this._all.add(workflow);
+  }
+
+  _removeWorkflow(workflow) {
+    this._all.delete(workflow);
   }
 
   get search() {

@@ -1,8 +1,7 @@
 /** @module workflow */
 
 import { mixin } from '@miso.ai/commons';
-
-// TODO: eliminate browser dependency
+import { getPage } from './page.js';
 
 // mixes in useLink(): keep in sync with the Linkable mixin docs at the
 // bottom of this file
@@ -26,13 +25,7 @@ export class UseLinkMixin {
     }
     const url = this._getSubmitUrl(args);
     const [_, options = {}] = this._linkFn;
-    if (options.open === false) {
-      window.location.href = url;
-    } else {
-      const target = options.target || '_blank';
-      const windowFeatures = options.windowFeatures || 'noopener';
-      window.open(url, target, windowFeatures);
-    }
+    getPage(this, 'useLink(fn)').navigate(url, options);
   }
 
   _getSubmitUrl({ q, ...args } = {}) {

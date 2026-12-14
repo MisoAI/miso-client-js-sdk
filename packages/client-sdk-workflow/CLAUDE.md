@@ -18,8 +18,11 @@ WorkflowPlugin ('std:workflow', singleton)
  │    a Component under the client (`client.workflows`), which also gathers every
  │    workflow's `error` events and the chat-history thread events (`thread` for an
  │    operation, `error` for a failed one; payload `{ workflow, threadEvent: true, ...event }`,
- │    `workflow` being the source) — the debug plugin logs them from there
+ │    `workflow` being the source) — the debug plugin logs them from there; it
+ │    also lists the live workflows of every kind (`all`: added at construction,
+ │    removed in `_destroy()`)
  ├─ layouts registry reference, provided by the UI plugin via setLayouts()
+ ├─ browser page (useLink(), autoQuery()), provided by the UI plugin via setPage()
  └─ exposed via the `workflows` plugin extension point
 
 Workflow instance (e.g. one Ask)

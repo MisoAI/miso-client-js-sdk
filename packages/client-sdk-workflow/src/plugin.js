@@ -46,6 +46,20 @@ class WorkflowPlugin extends Component {
     this._layouts = layouts;
   }
 
+  /**
+   * The browser page, provided by the UI plugin (std:ui):
+   * `{ navigate(url, options), getUrl(), replaceUrl(url) }`. Workflows use it
+   * to send queries to another page (`useLink()`), and to read and update the
+   * query in the page URL (`autoQuery()`).
+   */
+  get page() {
+    return this._page;
+  }
+
+  setPage(page) {
+    this._page = page;
+  }
+
   _seedDefaults() {
     for (const [name, options] of Object.entries(DEFAULT_OPTIONS)) {
       this._defaults.set(name, options);

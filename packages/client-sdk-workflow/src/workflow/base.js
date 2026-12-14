@@ -71,6 +71,7 @@ class Workflow extends Component {
       processInteractionPasses: [],
     };
 
+    client.workflows && client.workflows._addWorkflow(this);
     client._events.emit('workflow', this);
 
     this._initProperties(args);
@@ -623,6 +624,7 @@ class Workflow extends Component {
     this._views._destroy({ dom });
     this._data._destroy();
     this._destroyed = true;
+    this._client.workflows && this._client.workflows._removeWorkflow(this);
   }
 
   // helper //

@@ -1,7 +1,6 @@
 import { trimObj } from '@miso.ai/commons';
 import { ROLE, QUESTION_SOURCE } from '../../constants.js';
-
-// TODO: eliminate browser dependency?
+import { getPage } from '../page.js';
 
 export const DEFAULT_AUTO_QUERY_PARAM = 'q';
 export const DEFAULT_AUTO_QUERY_SOURCE_PARAM = 'qs';
@@ -20,7 +19,7 @@ export function normalizeAutoQueryOptions({
 export function autoQuery(options = {}) {
   // TODO: support getting value from URL path
   const { setValue, focus, param, sourceParam } = this._autoQuery = normalizeAutoQueryOptions(options);
-  const searchParams = new URLSearchParams(window.location.search);
+  const { searchParams } = new URL(getPage(this, 'autoQuery()').getUrl());
   const q = searchParams.get(param);
   const qs = searchParams.get(sourceParam) || undefined;
 
@@ -54,7 +53,8 @@ export function updateQueryParametersInUrl({ value, metadata }) {
     return; // at initial phase
   }
 
-  const url = new URL(window.location);
+  const page = getPage(this, 'autoQuery()');
+  const url = new URL(page.getUrl());
   const currentQuery = url.searchParams.get(param);
   const currentQuerySource = url.searchParams.get(sourceParam) || QUESTION_SOURCE.ORGANIC;
   if (query === currentQuery && querySource === currentQuerySource) {
@@ -66,5 +66,5 @@ export function updateQueryParametersInUrl({ value, metadata }) {
   } else {
     url.searchParams.set(sourceParam, querySource);
   }
-  window.history.replaceState({}, '', url);
+  page.replaceUrl(url.href);
 }
