@@ -1,3 +1,59 @@
+# Workflow options
+
+How a workflow is configured. The code lives in `src/workflow/options/`: `configurable.js` injects the `use*()`/`clear*()` methods (`makeConfigurable()`), `options.js` holds the stores and their resolution, and one file per feature normalizes and merges its options. Feature keys are `WORKFLOW_CONFIGURABLE` in `constants.js`.
+
+## Resolution
+
+Each feature resolves as `merge(defaults, context, local)`, later winning, cached per feature and invalidated when any of the three changes:
+
+1. **Defaults**: the `std:workflow` plugin's defaults store (`plugin.defaults`, `src/defaults.js`), keyed by workflow name, read at construction (later `set()` calls don't reach existing workflows). The workflow plugin seeds every feature but layouts (`src/default-options.js`); the UI plugin seeds `layouts` and the Asks `templates` (`client-sdk-ui/src/defaults.js`). `set(name, options)` merges shallowly per feature key.
+2. **Context**: options set on the workflow context (`client.workflows.asks`, `.explores`, `.recommendations`, ...) apply to all its workflows.
+3. **Local**: options set on the workflow itself.
+
+`useX(value)` normalizes `value` and merges it into the options set before at that level; `clearX()` drops that level's options. Passing `false` (where a feature takes it: `layouts`, `filters`, `pagination`, `trackers`) resolves the feature to `false`, ignoring the levels below, but only at the workflow level: the merge checks the last of the three, and skips a `false` elsewhere as absent. (`useApi(false)` and `useInteractions(false)` normalize into objects instead, so they work at any level.)
+
+Subworkflows don't own options: MessageItem shares Conversation's options object and defaults, ThreadItem History's, HybridSearchAnswer HybridSearch's. Autocomplete has its own (see [Autocomplete](#autocomplete-options)).
+
+## Shared configurations
+
+Every workflow and every workflow context has these (`makeConfigurable()` on `Workflow` and `WorkflowContext`):
+
+| Method | Feature | Value | Merge | Read by |
+|---|---|---|---|---|
+| `useApi(name?, payload?)` / `clearApi()` | `api` | `{ group, name, payload }`: `name` as `'group/name'` or `'name'`, or the payload object alone; `false` → `{ actor: false }` (no data actor: the integrator serves data through `updateData()`) | Keys override; `payload` merged by `mergeApiPayloads()` | `_request()`: merged with the request options into the frozen request; interactions' `api_group`/`api_name`; search-based page size (`payload.rows`) |
+| `useLayouts(options)` / `clearLayouts()` | `layouts` | Per role (camelCase and kebab-case keys snake-cased; `results` → `products`, deprecated): a layout name, layout options, or `[name, options]`; `false` for no rendering | Per role: name overrides, options shallow-merged, `link` and `templates` one level deeper | ViewsActor, which re-syncs its views on change |
+| `useDataProcessor(fns)` / `clearDataProcessor()` | `dataProcessor` | A function `(data, oldData) => data`, or an array | Concatenated, in order | The data pipeline, step 2 (after `_defaultProcessData()`) |
+| `useTrackers(options)` / `clearTrackers()` | `trackers` | `true`/`false` (→ `{ active }`), or `{ active, [role]: { active, impression, viewable: { area, duration }, click: { lenient, validate }, ... } }` | `active` overrides; per role, the event types shallow-merged, other keys overriding | TrackersActor |
+| `useInteractions(options)` / `clearInteractions()` | `interactions` | `{ preprocess, handle }`: `preprocess` a function or array run on each payload, `handle` sending the payload instead of the InteractionsActor; `false` → a no-op `handle` | Keys override; `preprocess` concatenated | `_buildInteraction()`, `_sendInteraction()` |
+
+## Per workflow
+
+Further configuration methods, and the defaults seeded for each workflow name. Besides `api` and the ones listed, each workflow is seeded with tracker options for its item roles (`src/default-options.js`) and layouts for its roles (UI package).
+
+| Workflow (defaults key) | Default `api` | Extra configuration |
+|---|---|---|
+| Ask (`ask`) | `ask/questions`, answer formatting payload (`source_fl`, `related_resource_fl`, `cite_*`) | `useLink(fn, options)`, `autoQuery(options)`, autocomplete (`ask/autocomplete`) |
+| Asks context | — | `useTemplates(options)` (`templates.followUp`, read by `<miso-follow-ups>`), `autocomplete.enable()`/`disable()` |
+| Search (`search`) | `search/search`, `fl: ['*']` | `usePagination()` (default `{ active: false, mode: 'infiniteScroll', pageLimit: 10 }`), `useFilters()`, `useLink()`, `autoQuery()`, autocomplete (`search/autocomplete`) |
+| HybridSearch (`hybrid-search`) | `ask/search`, search and answer formatting payload, `rows: 10` | As Search; pagination `active: true`; filters default to the relevance/date sort options; autocomplete `ask/search_autocomplete`. Its answer section shares its options |
+| Explore (`explore`) | `ask/related_questions` | `useLink(fn, options)` (required before `start()`; `options` also go to the `related_questions` layout's `link`, plus `showUrl`), autocomplete (`ask/query_suggestion`). `useApi({ product_id })` also remembers the product id as the question source of the generated links |
+| Explores context | — | `autocomplete.enable()`/`disable()` |
+| Recommendation (`recommendation`) | `recommendation/user_to_products`, `fl: ['*']` | — |
+| History (`history`) | `threads/list` (`payload.rows`: the page size, server default when absent) | `usePagination()` (default `{ active: true, mode: 'infiniteScroll' }`). Its thread items share its options |
+| Conversation (`conversation`) | `ask/questions`, answer formatting payload with `title`/`authors` in `source_fl`: used only by the message items' question posting (the panel's own requests are fixed at their call sites) | `usePagination()` (default `{ active: true, mode: 'infiniteScroll', rows: 30, answersRows: 10 }`: `rows` the thread page size, `answersRows` the answers poll batch). Its message items share its options |
+
+The feature-specific methods:
+
+- **`usePagination(options)`** / `clearPagination()` (`pagination`): `true`/`false` (→ `{ active }`) or an object, keys overriding. Read by the layouts (`active`, `mode`), the search-based page cap (`pageLimit`, see [Paging](#paging)) and Conversation (`rows`, `answersRows`).
+- **`useFilters(options)`** / `clearFilters()` (`filters`, Search and HybridSearch): `true`/`false` or an object (e.g. `sort.options`), keys overriding. Read by the filters actor, which re-syncs on change.
+- **`useTemplates(options)`** / `clearTemplates()` (`templates`, Asks context): per name, a function or a value (wrapped into a function), each name overriding.
+- **`useLink(fn, options)`** (answer-based, search-based, Explore; not an options feature): `fn(q, args)` gives the URL of the page to send a query to; `options` `{ open, target, windowFeatures }`. Once set, `query()` navigates there instead of running (no data commit); `false` unsets it. Workflow-local only.
+- **`autoQuery(options)`** (answer-based, search-based; not an options feature): reads the query from the URL (`param`, default `q`; `sourceParam`, default `qs`) and runs it; `setValue`, `focus`, `updateUrl` (keep the URL in sync with later queries). A non-default `param` also sets the answer's `wiki_link_template`. Workflow-local only.
+
+## Autocomplete options
+
+Ask, Search, HybridSearch and Explore own an Autocomplete subworkflow (`workflow.autocomplete`), constructed with the superworkflow's `autocomplete` defaults (its layouts and trackers emptied: it renders through the superworkflow's query view). It is a workflow, so it takes the shared configurations itself (e.g. `workflow.autocomplete.useApi(...)`). It runs only when enabled: its own `enable()`/`disable()` (or an `active` default), falling back to the context's `autocomplete.enabled` (Asks, Explores). `updateCompletions(data)` on the superworkflow serves completions from the integrator's code instead.
+
 # Actions by user operation
 
 What the user (or the page, or the integrator's code on their behalf) does, the workflow method it lands on, and the actions it commits to the data layer, in order. Action names are those of `ACTION` in `constants.js` (see [Input](#input)); `request` → `response` stands for a request's loading commit followed by its response(s), streamed or polled responses committing `response` repeatedly.
