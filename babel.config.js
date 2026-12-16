@@ -6,22 +6,24 @@ export default {
       ],
     },
   },
+  // replaces the former `loose: true` option of the object-rest-spread plugin
+  // `pureGetters` is left out: in Babel 8 it drops computed keys of unused bindings in rest destructuring
+  // (e.g. `const { [ROLE.QUERY]: _, ...rest } = obj`), producing wrong output
+  assumptions: {
+    ignoreFunctionLength: true,
+    objectRestNoSymbols: true,
+    setSpreadProperties: true,
+  },
   presets: [
     [
-      '@babel/preset-env', 
+      '@babel/preset-env',
       {
         modules: false,
       },
     ],
   ],
   plugins: [
-    [
-      '@babel/plugin-proposal-object-rest-spread',
-      {
-        loose: true,
-        useBuiltIns: true,
-      },
-    ],
+    '@babel/plugin-transform-object-rest-spread',
     '@babel/plugin-transform-export-namespace-from',
   ],
 };

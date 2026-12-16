@@ -35,13 +35,13 @@
     "purge-cdn": "npm run purge-cdn --workspaces --if-present"
   },
   "devDependencies": {
-    "@babel/cli": "^7.17.6",
-    "@babel/core": "^7.16.12",
-    "@babel/plugin-proposal-object-rest-spread": "^7.20.2",
-    "@babel/plugin-transform-export-namespace-from": "^7.22.5",
-    "@babel/plugin-transform-modules-commonjs": "^7.17.9",
-    "@babel/preset-env": "^7.16.11",
-    "@rollup/plugin-babel": "^6.0.3",
+    "@babel/cli": "^8.1.8",
+    "@babel/core": "^8.1.8",
+    "@babel/plugin-transform-export-namespace-from": "^8.1.5",
+    "@babel/plugin-transform-modules-commonjs": "^8.1.5",
+    "@babel/plugin-transform-object-rest-spread": "^8.1.5",
+    "@babel/preset-env": "^8.1.5",
+    "@rollup/plugin-babel": "^7.2.1",
     "@rollup/plugin-commonjs": "^24.0.0",
     "@rollup/plugin-node-resolve": "^15.0.1",
     "@rollup/plugin-replace": "^5.0.2",
@@ -60,6 +60,9 @@
     "uvu": "^0.5.6"
   },
   "overrides": {
-    "terser": "^5.15.0"
+    "terser": "^5.15.0",
+    "@rollup/plugin-babel": {
+      "@babel/core": "$@babel/core"
+    }
   }
 }
