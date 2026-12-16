@@ -1,7 +1,0 @@
-assets:
-- source: package.json
-  action: boilerplate
-- source: src/key.js
-  action: overwrite
-- source: src/index.js
-  action: boilerplate

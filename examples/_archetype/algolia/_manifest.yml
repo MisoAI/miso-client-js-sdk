@@ -1,5 +1,0 @@
-assets:
-- source: package.json
-  action: merge-after
-- source: scss/algolia.scss
-  action: overwrite
