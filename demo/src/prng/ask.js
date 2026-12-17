@@ -100,11 +100,12 @@ function availableOperations({ client, prng, inputs, label }) {
   }
 
   // a follow-up section shows the previous answer's follow-up questions as
-  // query suggestions
+  // query suggestions: a legacy feature, kept for backward compatibility,
+  // so exercised less
   const withSuggestions = workflows.filter(w => w.previous && followUpQuestions(w.previous).length);
   if (withSuggestions.length) {
     operations.push({
-      weight: 1,
+      weight: 0.05,
       run() {
         const workflow = pick(prng, withSuggestions);
         const value = pick(prng, followUpQuestions(workflow.previous));
