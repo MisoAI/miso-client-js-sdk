@@ -58,6 +58,10 @@ function availableOperations({ client, prng, inputs, label }) {
   const asks = client.workflows.asks;
   const workflows = asks.workflows.filter(w => !w.destroyed);
   const operations = [];
+  // the ask workflow holds a follow-up while any question of the chain is
+  // still being answered (the UI shows the follow-up questions only once the
+  // answer is done): the follow-ups are left to when nothing is pending
+  const followUpWorkflows = isChainPending(client) ? [] : workflows;
 
   // submit a question in the search box of a section: the root's, or the
   // follow-up box of a follow-up section
@@ -72,7 +76,7 @@ function availableOperations({ client, prng, inputs, label }) {
   });
 
   // click an inline follow-up link, shown in the answer
-  const withFollowUpLinks = workflows.filter(w => followUpLinks(w).length);
+  const withFollowUpLinks = followUpWorkflows.filter(w => followUpLinks(w).length);
   if (withFollowUpLinks.length) {
     operations.push({
       weight: 1,
@@ -86,7 +90,7 @@ function availableOperations({ client, prng, inputs, label }) {
   }
 
   // select a suggested follow-up question, shown under the answer
-  const withFollowUps = workflows.filter(w => followUpQuestions(w).length);
+  const withFollowUps = followUpWorkflows.filter(w => followUpQuestions(w).length);
   if (withFollowUps.length) {
     operations.push({
       weight: 1,

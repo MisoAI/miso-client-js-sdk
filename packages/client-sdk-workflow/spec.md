@@ -67,13 +67,15 @@ Every workflow commits `reset` once at construction (`_initSession()` → `resta
 | Page load with the query in the URL (`?q=`; the ask combo calls it on the root workflow) | `autoQuery()` → `query({ q, qs })` | `reset`, `request` → `response` |
 | Submit a question in the search box (`submit` on the query role) | `_onQuerySubmit()` → `query({ q })` | `reset`, `request` → `response` |
 | Show the answer of an existing question | `query({ questionId })` | `reset`, `request` → `response` |
-| Click an inline follow-up link in the answer (`follow-up-click`) | `_onFollowUpClick()` → `getOrCreateNext().query({ q, qs })` | On the follow-up workflow: `reset`, `request` → `response` (its own follow-up, if any, destroyed) |
-| Select a suggested follow-up question (`select` on `follow_up_questions`) | `_onFollowUpQuestionSelect()` → `getOrCreateNext().query({ q, qs })` | Same as above |
+| Click an inline follow-up link in the answer (`follow-up-click`) | `_onFollowUpClick()` → `_submitFollowUpQuestion()` → `getOrCreateNext().query({ q, qs })` | On the follow-up workflow: `reset`, `request` → `response` (its own follow-up, if any, destroyed); none while held (see below) |
+| Select a suggested follow-up question (`select` on `follow_up_questions`) | `_onFollowUpQuestionSelect()` → `_submitFollowUpQuestion()` → `getOrCreateNext().query({ q, qs })` | Same as above |
 | Select a query suggestion (`select` on `query_suggestions`) | `_onQuerySuggestionSelect()` → `query({ q, qs })` | `reset`, `request` → `response` |
 | Give or take back feedback (`change` on the feedback role) | `_writeRoleData(ROLE.FEEDBACK, event)` | `write` |
 | Programmatic restart | `restart()` | `reset` |
 
 With `useLink()` set, `query()` navigates to the answer page instead: no data commit.
+
+A follow-up submit is **held** while any question of the chain is still being answered (`isAnswerPending()`: loading, or ready with the answer still generating): it is dropped, with no commit and no API call, so the chain never has two questions answered at once. This covers a double click on a suggested question, clicks spammed while waiting, and an inline follow-up link clicked while its answer is still streaming in. Once every answer is finished, a follow-up goes through again. The UI shows the suggested follow-up questions only once the answer is done (their container is visible when nonempty, and emptiness is decided at ready and not ongoing), and the follow-up section is created on `done` (`autoNext()`). The questions stay shown while the follow-up they led to is answered, and the inline links show as the answer streams in, so the hold is still reachable from the UI.
 
 ## Search
 
