@@ -1,8 +1,9 @@
 import { isNullLike } from './objects.js';
 import ValueBuffer from './value-buffer.js';
+import { DEFAULT_TIMER } from './timer.js';
 
-// `timer` swaps the interval timer ({ setInterval, clearInterval }), e.g. for a
-// virtual clock driven by a test, so the polls fire on its ticks instead
+// `timer` swaps the interval timer (see timer.js), e.g. for a virtual clock
+// driven by a test, so the polls fire on its ticks instead
 export function polling(fetch, { interval = 1000, errorLimit = 10, immediate = false, onError, onResponse, signal, timer = DEFAULT_TIMER } = {}) {
   const buffer = new ValueBuffer();
   if (signal && signal.aborted) {
@@ -57,8 +58,3 @@ export function polling(fetch, { interval = 1000, errorLimit = 10, immediate = f
 
   return buffer;
 }
-
-const DEFAULT_TIMER = {
-  setInterval: (fn, interval) => setInterval(fn, interval),
-  clearInterval: id => clearInterval(id),
-};

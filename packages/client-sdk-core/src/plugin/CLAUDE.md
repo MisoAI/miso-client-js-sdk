@@ -23,6 +23,7 @@ context.addUrlPass(fn)        // Modify request URLs
 context.addApiMiddleware(fn)  // Wrap API requests: defer, catch failures, resend
 context.setCustomFetch(fn)    // Override fetch implementation
 context.setCustomSendBeacon(fn) // Override sendBeacon
+context.setPollingOptions({ interval, stallTimeout, timer }) // Polling defaults of answer streams; `timer` mocks the clock
 context.addSubtree(component) // Register as component subtree for event propagation
 context.onHubUpdate(fn)       // Listen to hub state updates
 context.onHubEmit(fn)         // Listen to hub emissions

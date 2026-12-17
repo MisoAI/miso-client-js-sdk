@@ -132,11 +132,14 @@ export default class PluginRoot extends Registry {
     this._root._customSendBeacon = sendBeacon;
   }
 
-  setCustomApiIterator(customApiIterator) {
-    if (typeof customApiIterator !== 'function') {
-      throw new Error(`Expect parameter to be a function: ${customApiIterator}`);
+  // client-wide polling defaults of the API iterables (answer streams):
+  // `interval`, `stallTimeout`, and `timer` (see commons/timer.js), the
+  // latter for mocking the polling with e.g. a virtual clock
+  setPollingOptions(options) {
+    if (!options || typeof options !== 'object') {
+      throw new Error(`Expect parameter to be an object: ${options}`);
     }
-    this._root._customApiIterator = customApiIterator;
+    this._root._pollingOptions = options;
   }
 
   onHubUpdate(callback) {
@@ -287,7 +290,7 @@ class PluginContext {
       'addApiMiddleware',
       'setCustomFetch',
       'setCustomSendBeacon',
-      'setCustomApiIterator',
+      'setPollingOptions',
       'onHubUpdate',
       'onHubEmit',
     ]);

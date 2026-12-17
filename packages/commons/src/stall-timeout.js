@@ -1,21 +1,24 @@
+import { DEFAULT_TIMER } from './timer.js';
+
 export default class StallTimeoutAbortController {
 
-  constructor(timeout) {
+  constructor(timeout, { timer = DEFAULT_TIMER } = {}) {
     this._ac = new AbortController();
     this._timeout = timeout;
+    this._timer = timer;
     this.touch();
   }
 
   clear() {
     if (this._timeoutId !== undefined) {
-      clearTimeout(this._timeoutId);
+      this._timer.clearTimeout(this._timeoutId);
       this._timeoutId = undefined;
     }
   }
 
   touch() {
     this.clear();
-    this._timeoutId = setTimeout(() => this.abort(), this._timeout);
+    this._timeoutId = this._timer.setTimeout(() => this.abort(), this._timeout);
   }
 
   get signal() {

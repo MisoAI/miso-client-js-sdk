@@ -1,13 +1,12 @@
-import { polling, signals } from '@miso.ai/commons';
-
 /**
- * A virtual clock for the polling of the API iterables (answer streams):
- * nothing fires on wall time, only on tick(), so a run is reproducible.
+ * A virtual clock for the polling of the API iterables (answer streams) and
+ * their stall timeouts: nothing fires on wall time, only on tick(), so a run
+ * is reproducible.
  */
 export class VirtualClock {
 
   constructor() {
-    this._timers = new Map(); // id -> { fn, interval, due }
+    this._timers = new Map(); // id -> { fn, interval, due }; no interval for a timeout
     this._nextId = 1;
     this._time = 0;
   }
@@ -16,7 +15,7 @@ export class VirtualClock {
     return this._time;
   }
 
-  // the number of active interval timers
+  // the number of active timers (intervals and timeouts)
   get size() {
     return this._timers.size;
   }
@@ -28,6 +27,16 @@ export class VirtualClock {
   }
 
   clearInterval(id) {
+    this._timers.delete(id);
+  }
+
+  setTimeout(fn, timeout = 0) {
+    const id = this._nextId++;
+    this._timers.set(id, { fn, due: this._time + timeout });
+    return id;
+  }
+
+  clearTimeout(id) {
     this._timers.delete(id);
   }
 
@@ -44,7 +53,11 @@ export class VirtualClock {
       if (timer.due !== due || !this._timers.has(id)) {
         continue;
       }
-      timer.due += timer.interval;
+      if (timer.interval === undefined) {
+        this._timers.delete(id);
+      } else {
+        timer.due += timer.interval;
+      }
       fired++;
       timer.fn();
     }
@@ -63,18 +76,8 @@ export function virtualClockPlugin(clock) {
       return 'demo:virtual-clock';
     }
 
-    install(MisoClient, { setCustomApiIterator }) {
-      setCustomApiIterator(function (fetch) {
-        // the stub's own options, as the default iterator reads them, minus
-        // the stall timeout, which runs on wall time
-        const { pollingInterval: interval, signal, stallTimeout, customIterator, ...options } = this._options;
-        return polling(fetch, {
-          ...options,
-          interval,
-          signal: signals.any(this._ac.signal, signal),
-          timer: clock,
-        })[Symbol.asyncIterator]();
-      });
+    install(MisoClient, { setPollingOptions }) {
+      setPollingOptions({ timer: clock });
     }
 
   };

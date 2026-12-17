@@ -1,6 +1,6 @@
 /** @module core */
 
-import { API, defineValues, trimObj } from '@miso.ai/commons';
+import { API, defineValues } from '@miso.ai/commons';
 import ApiBase from './base.js';
 import UserHistoryV0 from './history.0.js';
 import { IterableApiStub, IdBasedIterableApiStub } from './iterable.js';
@@ -168,7 +168,7 @@ class Ask extends ApiBase {
 class Answer extends IdBasedIterableApiStub {
 
   constructor(api, response, options = {}) {
-    super(api, '_questionGet', response.question_id, mergeCustomApiIterator(api, options));
+    super(api, '_questionGet', response.question_id, options, pollingOptionsOf(api));
     this._response = response;
   }
 
@@ -198,7 +198,7 @@ class Answer extends IdBasedIterableApiStub {
 class Answers extends IterableApiStub {
 
   constructor(api, payload, options = {}) {
-    super(mergeCustomApiIterator(api, options));
+    super(options, pollingOptionsOf(api));
     this._api = api;
     this._payload = payload;
     const { question_ids } = payload;
@@ -253,7 +253,7 @@ class Answers extends IterableApiStub {
 class SearchResult extends IdBasedIterableApiStub {
 
   constructor(api, response, options = {}) {
-    super(api, '_searchGet', response.question_id, mergeCustomApiIterator(api, options));
+    super(api, '_searchGet', response.question_id, options, pollingOptionsOf(api));
     defineValues(this, response);
     this._response = response;
   }
@@ -274,12 +274,8 @@ function isId(value) {
   return typeof value === 'string' && value.charAt(0) !== '{';
 }
 
-function mergeCustomApiIterator(api, options) {
-  const customIterator = api.helpers._root._customApiIterator;
-  return trimObj({
-    customIterator,
-    ...options,
-  });
+function pollingOptionsOf(api) {
+  return api.helpers._root._pollingOptions;
 }
 
 export default Ask;

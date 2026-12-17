@@ -39,9 +39,13 @@ import { polling, signals, StallTimeoutAbortController } from '@miso.ai/commons'
  */
 export class IterableApiStub {
 
-  constructor(options = {}) {
+  // `pollingOptions` are the client-wide polling defaults set by a plugin via
+  // `setPollingOptions()`: `interval`, `stallTimeout`, and `timer`. They are
+  // kept apart from the request options, which go down to the fetch.
+  constructor(options = {}, pollingOptions = {}) {
     this._ac = new AbortController();
     this._options = options;
+    this._pollingOptions = pollingOptions;
   }
 
   /**
@@ -75,13 +79,10 @@ export class IterableApiStub {
    */
   [Symbol.asyncIterator]() {
     const fetch = this._fetch();
-
-    if (typeof this._options.customIterator === 'function') {
-      return this._options.customIterator.call(this, fetch);
-    }
-
-    let { pollingInterval: interval, signal, stallTimeout = 120000, ...options } = this._options;
-    const stac = new StallTimeoutAbortController(stallTimeout);
+    // the request options override the client-wide polling defaults
+    const { timer, interval: defaultInterval, stallTimeout: defaultStallTimeout = 120000 } = this._pollingOptions;
+    let { pollingInterval: interval = defaultInterval, signal, stallTimeout = defaultStallTimeout, ...options } = this._options;
+    const stac = new StallTimeoutAbortController(stallTimeout, { timer });
     signal = signals.any(this._ac.signal, stac.signal, signal);
     // the stall timer must die with the stream: a timer armed past an abort
     // would keep a Node process alive for the full stall timeout. The signal
@@ -102,7 +103,7 @@ export class IterableApiStub {
       }
       prevResponse = response;
     };
-    return polling(fetch, { interval, signal, onResponse, ...options })[Symbol.asyncIterator]();
+    return polling(fetch, { interval, signal, onResponse, timer, ...options })[Symbol.asyncIterator]();
   }
 
   /**
@@ -130,8 +131,8 @@ export class IterableApiStub {
 
 export class IdBasedIterableApiStub extends IterableApiStub {
 
-  constructor(api, method, id, options) {
-    super(options);
+  constructor(api, method, id, options, pollingOptions) {
+    super(options, pollingOptions);
     this._api = api;
     this._method = method;
     this._id = id;
