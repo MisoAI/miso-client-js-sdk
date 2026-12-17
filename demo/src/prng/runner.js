@@ -1,0 +1,295 @@
+import { EventEmitter } from '@miso.ai/commons';
+import { lorem } from '@miso.ai/lorem';
+import { LoremPlugin } from '@miso.ai/client-sdk-dev-tool';
+import { VirtualClock, virtualClockPlugin } from './clock.js';
+import { pickWeighted } from './utils.js';
+import { diff } from './diff.js';
+
+const DEFAULT_OPERATIONS = [5, 20];
+
+// the mock API: the answers generate 3 times as fast, i.e. in a third of
+// the polls
+const SPEED_RATE = 3;
+
+// a safety net for the drain phase, in case a stream never settles
+const MAX_DRAIN_STEPS = 1000;
+
+// how likely the runner picks each kind of step
+const WEIGHT = {
+  operation: 2,
+  resolve: 3,
+  tick: 2,
+};
+
+// Most poll requests come back before the next tick: each pending poll
+// request scales the tick weight down by this factor
+const TICK_DECAY_PER_PENDING_POLL = 0.3;
+
+/**
+ * Runs a workflow through a pseudo-random procedure, reproducible by its
+ * seed. Each step either:
+ *
+ * - performs the next user operation of the scenario,
+ * - resolves a pending API request (held by the lorem plugin in deferred
+ *   mode), or
+ * - ticks the virtual clock, firing the polls of the answer streams.
+ *
+ * Between steps, the runner lets the SDK settle, and records the data events
+ * the step produced.
+ *
+ * The run is limited by the number of user operations, rolled up front
+ * (resolves and ticks don't count). Once they are all done, the run drains:
+ * it resolves and ticks until no request is pending and no poll is left.
+ *
+ * A scenario is `{ name, setup(context), operations(context) }`:
+ * - `setup()` creates the workflows and returns the ones to watch, as
+ *   `{ sources: [{ on(name, fn) }] }`, each emitting `data` events carrying
+ *   `workflow`;
+ * - `operations()` returns an iterable of user operations, `{ run() }`,
+ *   run() performing it and returning a label of what it did. The runner
+ *   pulls the next one only when it is time for an operation, so the
+ *   scenario decides on it against the state as of then (a generator suits
+ *   it well). An operation of undefined means nothing can be done at the
+ *   moment: the runner does something else instead.
+ *
+ * The step's `events` are the data events of the watched workflows (`_event:
+ * 'data'`, with `diff`: the changes from the workflow's previous data, by
+ * identity — see diff.js), with the creation and destruction of every workflow in between
+ * (`_event: 'create'` / `'destroy'`), in the order they occurred.
+ *
+ * Events: `step` ({ index, phase, type, label, events, pending, timers, errors }),
+ * `phase` being `setup`, `run` or `drain`.
+ */
+export class PrngRunner {
+
+  constructor(MisoClient, scenario, { seed, operations = DEFAULT_OPERATIONS } = {}) {
+    this._MisoClient = MisoClient;
+    this._scenario = scenario;
+    this._lorem = lorem({ seed });
+    this._prng = this._lorem.prng;
+    // independent streams: the step picks, the API content, the user inputs
+    this._apiSeed = this._prng.seed();
+    this._inputs = lorem({ seed: this._prng.seed() });
+    this._operationCount = Array.isArray(operations) ? this._prng.randomInt(...operations) : operations;
+    this._clock = new VirtualClock();
+    this._pollKeys = new Set(); // keys of the requests fired by ticks
+    this._lastData = new WeakMap(); // workflow -> the data it last committed
+    this._labels = new Map(); // workflow -> label
+    this._steps = [];
+    this._events = new EventEmitter({ target: this });
+  }
+
+  get seed() {
+    return this._lorem.seed;
+  }
+
+  // the number of user operations the run performs
+  get operationCount() {
+    return this._operationCount;
+  }
+
+  get steps() {
+    return this._steps;
+  }
+
+  get client() {
+    return this._client;
+  }
+
+  async run() {
+    this._init();
+    // step 0: the setup, e.g. the construction commits
+    this._begin();
+    const { sources } = this._scenario.setup(this._context);
+    for (const source of sources) {
+      source.on('data', event => this._onData(event));
+    }
+    await settle();
+    this._end({ phase: 'setup', type: 'setup', label: `setup (${this._scenario.name})` });
+
+    // run: user operations, interleaved with resolves and ticks
+    const operations = this._scenario.operations(this._context)[Symbol.iterator]();
+    for (let count = 0; count < this._operationCount;) {
+      const type = await this._step('run', operations);
+      if (!type) {
+        throw new Error(`Stuck after ${count} operation(s): no operation available, nothing pending`);
+      }
+      if (type === 'operation') {
+        count++;
+      }
+    }
+
+    // drain: resolves and ticks only, until nothing is left
+    for (let i = 0; i < MAX_DRAIN_STEPS; i++) {
+      if (!await this._step('drain')) {
+        return;
+      }
+    }
+    throw new Error(`Not drained after ${MAX_DRAIN_STEPS} steps`);
+  }
+
+  // Picks a kind of step and performs it, returning its type, or undefined
+  // if there was nothing to do. A user operation is pulled off the iterator
+  // only once picked; if the scenario has none at the moment, the pick falls
+  // back to the other kinds.
+  async _step(phase, operations) {
+    let kinds = this._systemSteps();
+    if (operations) {
+      kinds = [{ type: 'operation', weight: WEIGHT.operation }, ...kinds];
+    }
+    while (kinds.length) {
+      const kind = pickWeighted(this._prng, kinds);
+      let run = kind.run;
+      if (kind.type === 'operation') {
+        const { value: operation, done } = operations.next();
+        if (done || !operation) {
+          kinds = kinds.filter(k => k !== kind);
+          continue;
+        }
+        run = () => operation.run();
+      }
+      const requestCount = this._MisoClient.lorem.requests.length;
+      this._begin();
+      const label = run();
+      await settle();
+      if (kind.type === 'tick') {
+        // the requests a tick sets off are polls
+        for (const { key } of this._MisoClient.lorem.requests.slice(requestCount)) {
+          this._pollKeys.add(key);
+        }
+      }
+      this._end({ phase, type: kind.type, label });
+      return kind.type;
+    }
+    return undefined;
+  }
+
+  // setup //
+  _init() {
+    const MisoClient = this._MisoClient;
+    MisoClient.plugins.use(LoremPlugin, { deferred: true, seed: this._apiSeed, speedRate: SPEED_RATE });
+    MisoClient.plugins.use(virtualClockPlugin(this._clock));
+    const client = this._client = new MisoClient('...');
+    client.workflows.on && client.workflows.on('error', event => this._onError(event));
+    // the lifecycle of every workflow, subworkflows included
+    client.on('workflow', workflow => {
+      this._onLifecycle(workflow, 'create');
+      workflow.on('destroy', () => this._onLifecycle(workflow, 'destroy'));
+    });
+
+    const runner = this;
+    this._context = {
+      client,
+      MisoClient,
+      prng: this._prng,
+      inputs: this._inputs,
+      label(workflow) {
+        return runner._label(workflow);
+      },
+    };
+  }
+
+  _label(workflow) {
+    if (!this._labels.has(workflow)) {
+      const name = workflow._name || 'workflow';
+      const count = [...this._labels.keys()].filter(w => (w._name || 'workflow') === name).length;
+      this._labels.set(workflow, `${name}[${count}]`);
+    }
+    return this._labels.get(workflow);
+  }
+
+  // steps //
+  // resolve and tick, when there is something to resolve or tick
+  _systemSteps() {
+    const lorem = this._MisoClient.lorem;
+    const candidates = [];
+    const pending = lorem.pendingRequests;
+    if (pending.length) {
+      candidates.push({
+        type: 'resolve',
+        weight: WEIGHT.resolve,
+        run: () => {
+          const key = lorem.resolveAny();
+          const request = pending.find(r => r.key === key);
+          return `resolve ${describeRequest(request)}`;
+        },
+      });
+    }
+    if (this._clock.size) {
+      const pendingPolls = pending.filter(({ key }) => this._pollKeys.has(key)).length;
+      candidates.push({
+        type: 'tick',
+        weight: WEIGHT.tick * TICK_DECAY_PER_PENDING_POLL ** pendingPolls,
+        run: () => {
+          const fired = this._clock.tick();
+          return `tick → ${this._clock.time}ms (${fired} poll${fired === 1 ? '' : 's'})`;
+        },
+      });
+    }
+    return candidates;
+  }
+
+  _begin() {
+    this._current = { events: [], errors: [] };
+  }
+
+  _end({ phase, type, label }) {
+    const { events, errors } = this._current;
+    this._current = undefined;
+    const step = Object.freeze({
+      index: this._steps.length,
+      phase,
+      type,
+      label,
+      events,
+      errors,
+      pending: this._MisoClient.lorem.pendingRequests,
+      timers: this._clock.size,
+    });
+    this._steps.push(step);
+    this._events.emit('step', step);
+  }
+
+  _onData({ workflow, ...event }) {
+    // the committed data object itself (the event spreads it), diffed
+    // against the previous commit by identity
+    const data = workflow.states.data;
+    const changes = diff(this._lastData.get(workflow) || {}, data, { atomic: ['session'] });
+    this._lastData.set(workflow, data);
+    // events out of a step (none expected) are put into the next one
+    const current = this._current || (this._current = { events: [], errors: [] });
+    current.events.push({ workflow: this._label(workflow), ...event, diff: changes });
+  }
+
+  // recorded among the data events, as `{ workflow, _event: 'create' | 'destroy' }`
+  _onLifecycle(workflow, name) {
+    const current = this._current || (this._current = { events: [], errors: [] });
+    current.events.push({ workflow: this._label(workflow), _event: name });
+  }
+
+  _onError({ workflow, error }) {
+    const current = this._current || (this._current = { events: [], errors: [] });
+    current.errors.push({ workflow: workflow && this._label(workflow), error });
+  }
+
+}
+
+export function describeRequest(request) {
+  if (!request) {
+    return '(unknown request)';
+  }
+  const { key, method, url } = request;
+  let path = url;
+  try {
+    path = new URL(url).pathname;
+  } catch (_) {}
+  return `#${key} ${method} ${path}`;
+}
+
+// lets the SDK settle: the microtasks a step sets off, and the zero-delay
+// timeouts they may schedule
+async function settle(rounds = 3) {
+  for (let i = 0; i < rounds; i++) {
+    await new Promise(resolve => setTimeout(resolve));
+  }
+}

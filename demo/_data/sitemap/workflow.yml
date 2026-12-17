@@ -1,4 +1,9 @@
 sections:
+- title: PRNG
+  path: /prng
+  pages:
+  - title: Ask
+    path: /prng/ask
 - title: Ask
   path: /ask
   pages:

@@ -1,7 +1,9 @@
 import { isNullLike } from './objects.js';
 import ValueBuffer from './value-buffer.js';
 
-export function polling(fetch, { interval = 1000, errorLimit = 10, immediate = false, onError, onResponse, signal } = {}) {
+// `timer` swaps the interval timer ({ setInterval, clearInterval }), e.g. for a
+// virtual clock driven by a test, so the polls fire on its ticks instead
+export function polling(fetch, { interval = 1000, errorLimit = 10, immediate = false, onError, onResponse, signal, timer = DEFAULT_TIMER } = {}) {
   const buffer = new ValueBuffer();
   if (signal && signal.aborted) {
     // already aborted -> an ended, empty stream. (Not a bare array, which is
@@ -11,7 +13,7 @@ export function polling(fetch, { interval = 1000, errorLimit = 10, immediate = f
   }
   let consecutiveErrorCount = 0, intervalId, done = false, currResRevision;
   function clear() {
-    intervalId && clearInterval(intervalId);
+    intervalId && timer.clearInterval(intervalId);
     done = true;
   }
   async function tick() {
@@ -40,7 +42,7 @@ export function polling(fetch, { interval = 1000, errorLimit = 10, immediate = f
       clear();
     }
   }
-  intervalId = setInterval(tick, interval);
+  intervalId = timer.setInterval(tick, interval);
   if (immediate) {
     // fire the first fetch right away, not one interval in
     tick();
@@ -55,3 +57,8 @@ export function polling(fetch, { interval = 1000, errorLimit = 10, immediate = f
 
   return buffer;
 }
+
+const DEFAULT_TIMER = {
+  setInterval: (fn, interval) => setInterval(fn, interval),
+  clearInterval: id => clearInterval(id),
+};
