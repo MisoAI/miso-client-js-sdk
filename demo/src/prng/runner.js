@@ -189,13 +189,28 @@ export class PrngRunner {
     };
   }
 
+  // A workflow is labeled once its construction is done, as of the end of the
+  // step: the `workflow` event fires before it knows its superworkflow or its
+  // place in a chain. A subworkflow is labeled by its superworkflow
+  // (ask[0].autocomplete), a workflow of a chain by its index in the chain
+  // (ask[2]), any other by its creation order.
   _label(workflow) {
     if (!this._labels.has(workflow)) {
-      const name = workflow._name || 'workflow';
-      const count = [...this._labels.keys()].filter(w => (w._name || 'workflow') === name).length;
-      this._labels.set(workflow, `${name}[${count}]`);
+      this._labels.set(workflow, this._newLabel(workflow));
     }
     return this._labels.get(workflow);
+  }
+
+  _newLabel(workflow) {
+    const name = workflow._name || 'workflow';
+    if (workflow._superworkflow) {
+      return `${this._label(workflow._superworkflow)}.${name}`;
+    }
+    if ('previous' in workflow) {
+      return `${name}[${chainIndex(workflow)}]`;
+    }
+    const count = [...this._labels.keys()].filter(w => (w._name || 'workflow') === name).length;
+    return `${name}[${count}]`;
   }
 
   // steps //
@@ -234,8 +249,10 @@ export class PrngRunner {
   }
 
   _end({ phase, type, label }) {
-    const { events, errors } = this._current;
+    let { events, errors } = this._current;
     this._current = undefined;
+    events = events.map(event => ({ ...event, workflow: this._label(event.workflow) }));
+    errors = errors.map(error => ({ ...error, workflow: error.workflow && this._label(error.workflow) }));
     const step = Object.freeze({
       index: this._steps.length,
       phase,
@@ -258,20 +275,29 @@ export class PrngRunner {
     this._lastData.set(workflow, data);
     // events out of a step (none expected) are put into the next one
     const current = this._current || (this._current = { events: [], errors: [] });
-    current.events.push({ workflow: this._label(workflow), ...event, diff: changes });
+    current.events.push({ workflow, ...event, diff: changes });
   }
 
   // recorded among the data events, as `{ workflow, _event: 'create' | 'destroy' }`
   _onLifecycle(workflow, name) {
     const current = this._current || (this._current = { events: [], errors: [] });
-    current.events.push({ workflow: this._label(workflow), _event: name });
+    current.events.push({ workflow, _event: name });
   }
 
   _onError({ workflow, error }) {
     const current = this._current || (this._current = { events: [], errors: [] });
-    current.errors.push({ workflow: workflow && this._label(workflow), error });
+    current.errors.push({ workflow, error });
   }
 
+}
+
+// the index of a workflow in its chain, the first one being 0
+function chainIndex(workflow) {
+  let index = 0;
+  for (let w = workflow.previous; w; w = w.previous) {
+    index++;
+  }
+  return index;
 }
 
 export function describeRequest(request) {
