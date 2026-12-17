@@ -14,6 +14,10 @@ const SPEED_RATE = 3;
 // a safety net for the drain phase, in case a stream never settles
 const MAX_DRAIN_STEPS = 1000;
 
+// a safety net for settling a step, in case zero-delay timeouts keep
+// rescheduling one another
+const MAX_SETTLE_ROUNDS = 100;
+
 // how likely the runner picks each kind of step
 const WEIGHT = {
   operation: 2,
@@ -72,6 +76,7 @@ export class PrngRunner {
     this._inputs = lorem({ seed: this._prng.seed() });
     this._operationCount = Array.isArray(operations) ? this._prng.randomInt(...operations) : operations;
     this._clock = new VirtualClock();
+    this._unfinishedRequests = 0; // API requests not done yet, held ones included
     this._pollKeys = new Set(); // keys of the requests fired by ticks
     this._lastData = new WeakMap(); // workflow -> the data it last committed
     this._labels = new Map(); // workflow -> label
@@ -104,7 +109,7 @@ export class PrngRunner {
     for (const source of sources) {
       source.on('data', event => this._onData(event));
     }
-    await settle();
+    await this._settle();
     this._end({ phase: 'setup', type: 'setup', label: `setup (${this._scenario.name})` });
 
     // run: user operations, interleaved with resolves and ticks
@@ -151,7 +156,7 @@ export class PrngRunner {
       const requestCount = this._MisoClient.lorem.requests.length;
       this._begin();
       const label = run();
-      await settle();
+      await this._settle();
       if (kind.type === 'tick') {
         // the requests a tick sets off are polls
         for (const { key } of this._MisoClient.lorem.requests.slice(requestCount)) {
@@ -169,6 +174,7 @@ export class PrngRunner {
     const MisoClient = this._MisoClient;
     MisoClient.plugins.use(LoremPlugin, { deferred: true, seed: this._apiSeed, speedRate: SPEED_RATE });
     MisoClient.plugins.use(virtualClockPlugin(this._clock));
+    MisoClient.plugins.use(requestTrackerPlugin(this));
     const client = this._client = new MisoClient('...');
     client.workflows.on && client.workflows.on('error', event => this._onError(event));
     // the lifecycle of every workflow, subworkflows included
@@ -248,6 +254,36 @@ export class PrngRunner {
     this._current = { events: [], errors: [] };
   }
 
+  // Lets the SDK settle after a step: the microtasks it set off, and the
+  // tasks they may wait on — zero-delay timeouts, and in a browser the
+  // reading of a response body. Each round yields one macrotask, running
+  // every microtask queued so far and every timeout scheduled before it; the
+  // rounds go on until one changes nothing the runner observes, with every
+  // unfinished API request held by the mock API (a delivered response is
+  // still on its way into the data until its request finishes).
+  // A timeout chain whose intermediate hops change nothing observable would
+  // end the settling early; its later effects then land in the next step.
+  async _settle() {
+    let fingerprint = this._fingerprint();
+    for (let i = 0; i < MAX_SETTLE_ROUNDS; i++) {
+      await new Promise(resolve => setTimeout(resolve));
+      const previous = fingerprint;
+      fingerprint = this._fingerprint();
+      if (fingerprint === previous && this._unfinishedRequests === this._MisoClient.lorem.pendingRequests.length) {
+        return;
+      }
+    }
+    throw new Error(`Not settled after ${MAX_SETTLE_ROUNDS} rounds`);
+  }
+
+  // what the runner observes of the SDK: the step's events and errors, the
+  // requests, and the virtual timers
+  _fingerprint() {
+    const { events, errors } = this._current;
+    const lorem = this._MisoClient.lorem;
+    return [events.length, errors.length, lorem.requests.length, lorem.pendingRequests.length, this._clock.size].join();
+  }
+
   _end({ phase, type, label }) {
     let { events, errors } = this._current;
     this._current = undefined;
@@ -291,6 +327,29 @@ export class PrngRunner {
 
 }
 
+// A plugin counting the API requests not done yet: an API middleware wraps
+// the whole request, from the passes to the parsed response
+function requestTrackerPlugin(runner) {
+  return class RequestTrackerPlugin {
+
+    static get id() {
+      return 'demo:request-tracker';
+    }
+
+    install(MisoClient, { addApiMiddleware }) {
+      addApiMiddleware(async (request, next) => {
+        runner._unfinishedRequests++;
+        try {
+          return await next();
+        } finally {
+          runner._unfinishedRequests--;
+        }
+      });
+    }
+
+  };
+}
+
 // the index of a workflow in its chain, the first one being 0
 function chainIndex(workflow) {
   let index = 0;
@@ -310,12 +369,4 @@ export function describeRequest(request) {
     path = new URL(url).pathname;
   } catch (_) {}
   return `#${key} ${method} ${path}`;
-}
-
-// lets the SDK settle: the microtasks a step sets off, and the zero-delay
-// timeouts they may schedule
-async function settle(rounds = 3) {
-  for (let i = 0; i < rounds; i++) {
-    await new Promise(resolve => setTimeout(resolve));
-  }
 }
