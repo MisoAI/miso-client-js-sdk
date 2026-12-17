@@ -469,7 +469,9 @@ class Workflow extends Component {
     if (!oldData || !oldData.session || oldData.session.uuid !== data.session.uuid) {
       return data;
     }
-    data = mergeValue(data, oldData);
+    // a response re-sends what has not changed (e.g. every answer poll the
+    // sources): its value fields keep their identity where deep-equal
+    data = mergeValue(data, oldData, { keepIdentities: isResponse(input) });
     data = mergeMetadata(data, oldData);
     data = mergeShallow(oldData, data);
     return data;
@@ -674,4 +676,8 @@ export default Workflow;
 function forgeAction({ request, value, error }) {
   const loading = !!request && value === undefined && error === undefined;
   return { name: loading ? ACTION.REQUEST : ACTION.RESPONSE };
+}
+
+function isResponse(input) {
+  return !!input.action && input.action.name === ACTION.RESPONSE;
 }

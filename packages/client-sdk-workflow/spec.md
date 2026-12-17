@@ -220,6 +220,7 @@ Within a session, the incoming data is a **partial update** of the current data:
 - What it carries overrides; what it leaves out carries over.
 - A property passed as `undefined` is cleared.
 - `value` merges the same way, one level down, when both the old and new values are plain objects. An array or primitive value replaces the old one as is.
+- A **response** (action `response`) keeps the identity of the value fields it re-sends unchanged: an API response comes in afresh every time (e.g. each answer poll re-sends the sources, images and follow-up questions), so each incoming field deeply equal to the current one is replaced by it, and a changed one shares its unchanged parts (`keepDeepIdentity`), before the shallow merge. Other data (a propagated record, a patch, a role write) merges as it comes, so a complete record is still committed as the very record (see [Identity](#identity)).
 - `metadata` accumulates within the session.
 
 A new session starts afresh: when there is no current data, or it belongs to another session, the incoming data is committed as is. In practice that is the session-reset commit `{ session }` from `restart()`, plus the first commit after construction.
@@ -236,6 +237,7 @@ Use the commons utils for this, not hand-written spreads:
 
 - `mergeShallow(base, patch)`: returns `base` if the merge changes nothing, `patch` if the merge equals it, a new object otherwise. A property patched as `undefined` is cleared.
 - `keepIdentity(old, next)`: returns `old` if `next` is shallowly equal to it. Use it for derived objects and lists, such as sorted or stamped lists.
+- `keepDeepIdentity(old, next)`: returns `old` if `next` is deeply equal to it (plain objects by key, arrays by index, anything else by identity); otherwise `next`, with its parts deeply equal to `old`'s replaced by them. Use it for values that come in afresh, such as response fields.
 - `shallowEquals(a, b)`: arrays by items, objects by properties, compared by identity. An absent property equals one set to `undefined`.
 
 ### Rules for passes and merges

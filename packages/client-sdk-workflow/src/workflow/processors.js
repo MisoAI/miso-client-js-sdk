@@ -1,4 +1,4 @@
-import { trimObj, isPlainObject, mergeShallow, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
+import { trimObj, isPlainObject, mergeShallow, keepDeepIdentity, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
 import { STATUS, ROLE, ACTION, EVENT_TYPE, REQUEST_TYPE, QUESTION_SOURCE, isPerformanceEventType, isProductRole } from '../constants.js';
 import { fields } from '../actor/index.js';
 import { getSessionContext } from '../actor/sessions.js';
@@ -311,17 +311,38 @@ export function writeMetadataToData(data, metadata) {
 }
 
 // merge the new data's value over the old one's, shallowly — when both are
-// plain objects: an array or a primitive value replaces the old one as is
-export function mergeValue(data, oldData) {
+// plain objects: an array or a primitive value replaces the old one as is.
+// With keepIdentities, an incoming field deeply equal to the old one keeps
+// the old one's identity, and a changed one the identities of its unchanged
+// parts (keepDeepIdentity)
+export function mergeValue(data, oldData, { keepIdentities = false } = {}) {
   const oldValue = oldData && oldData.value;
   if (!isPlainObject(data.value) || !isPlainObject(oldValue)) {
     return data;
   }
-  const value = mergeShallow(oldValue, data.value);
+  const incoming = keepIdentities ? keepFieldIdentities(oldValue, data.value) : data.value;
+  const value = mergeShallow(oldValue, incoming);
   if (value === data.value) {
     return data;
   }
   return { ...data, value };
+}
+
+// the value with each field deeply equal to the old one's replaced by it
+// (and a changed one sharing its unchanged parts): the value itself if
+// nothing is replaced
+function keepFieldIdentities(oldValue, value) {
+  let result = value;
+  for (const [key, field] of Object.entries(value)) {
+    const kept = keepDeepIdentity(oldValue[key], field);
+    if (kept !== field) {
+      if (result === value) {
+        result = { ...value };
+      }
+      result[key] = kept;
+    }
+  }
+  return result;
 }
 
 // merge the new data's metadata over the old one's: the metadata accumulates

@@ -61,6 +61,44 @@ export function keepIdentity(old, next) {
 }
 
 /**
+ * The deep counterpart of keepIdentity(), for values that come in afresh
+ * (e.g. re-sent by every poll): return the old value itself if the next one
+ * is deeply equal to it; otherwise the next one, with its parts deeply equal
+ * to the old one's — plain objects by key, arrays by index — replaced by
+ * them, so that only what changed has a new identity. An absent property
+ * equals one with an undefined value.
+ */
+export function keepDeepIdentity(old, next) {
+  if (old === next) {
+    return old;
+  }
+  const arrays = Array.isArray(old) && Array.isArray(next);
+  if (!arrays && !(isStrictlyPlainObject(old) && isStrictlyPlainObject(next))) {
+    return next;
+  }
+  let result = next;
+  for (const k of arrays ? next.keys() : Object.keys(next)) {
+    const value = keepDeepIdentity(old[k], next[k]);
+    if (value !== next[k]) {
+      if (result === next) {
+        result = arrays ? [...next] : { ...next };
+      }
+      result[k] = value;
+    }
+  }
+  return shallowEquals(old, result) ? old : result;
+}
+
+// not an array, nor an instance of a class (Date, Map, ...), of any realm
+function isStrictlyPlainObject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || Object.getPrototypeOf(proto) === null;
+}
+
+/**
  * Shallow-merge the patch over the base, keeping identities for a
  * reactive-friendly outcome: return the base itself if the merge changes
  * nothing, the patch itself if the merge equals it, and a new object only
