@@ -34,10 +34,11 @@ dependency: 'none'
   table-layout: fixed;
 }
 #steps th:nth-child(1) { width: 3rem; }
-#steps th:nth-child(2) { width: 20%; }
-#steps th:nth-child(3) { width: 28%; }
-#steps th:nth-child(4) { width: 32%; }
-#steps th:nth-child(5) { width: 15%; }
+#steps th:nth-child(2) { width: 17%; }
+#steps th:nth-child(3) { width: 25%; }
+#steps th:nth-child(4) { width: 28%; }
+#steps th:nth-child(5) { width: 13%; }
+#steps th:nth-child(6) { width: 13%; }
 #steps td {
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -53,7 +54,7 @@ dependency: 'none'
    (the fractions follow the widths of the two header cells) */
 .events {
   display: grid;
-  grid-template-columns: minmax(0, 28fr) minmax(0, 32fr);
+  grid-template-columns: minmax(0, 25fr) minmax(0, 28fr);
   column-gap: 0.5rem;
 }
 .events > * {
@@ -144,6 +145,30 @@ dependency: 'none'
   font-family: var(--bs-font-monospace, monospace);
   font-size: 0.75rem;
 }
+/* a step that failed a check: the whole row flagged, the failures in red */
+#steps tr[data-failed] td {
+  background-color: #f8d7da;
+}
+#steps tr[data-failed] td:first-child {
+  background-color: #dc3545;
+  color: #fff;
+  font-weight: bold;
+}
+.checks .failure {
+  color: #842029;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.checks .failure + .failure {
+  margin-top: 0.25rem;
+}
+.checks .check {
+  font-family: var(--bs-font-monospace, monospace);
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  color: #fff;
+  background-color: #dc3545;
+}
 #result {
   font-weight: bold;
 }
@@ -173,6 +198,7 @@ dependency: 'none'
         <th>Data events</th>
         <th>Diff</th>
         <th>Pending requests</th>
+        <th>Checks</th>
       </tr>
     </thead>
     <tbody></tbody>

@@ -46,7 +46,7 @@ const TICK_DECAY_PER_PENDING_POLL = 0.3;
  * (resolves and ticks don't count). Once they are all done, the run drains:
  * it resolves and ticks until no request is pending and no poll is left.
  *
- * A scenario is `{ name, watch(workflow), setup(context), operations(context) }`:
+ * A scenario is `{ name, watch(workflow), setup(context), operations(context), checks }`:
  * - `watch()` tells the workflows whose data events to record (all of them
  *   if absent). The runner subscribes to every workflow as it is created —
  *   before its construction commit — and asks at each data event, by which
@@ -58,13 +58,18 @@ const TICK_DECAY_PER_PENDING_POLL = 0.3;
  *   scenario decides on it against the state as of then (a generator suits
  *   it well). An operation of undefined means nothing can be done at the
  *   moment: the runner does something else instead.
+ * - `checks` are the assertions run at the end of every step, `{ name,
+ *   run({ requests, context }) }`, `requests` being the API requests issued
+ *   during the step (`{ key, method, url, body }`); run() returns the
+ *   messages of what failed (none if all is well).
  *
  * The step's `events` are the data events of the watched workflows (`_event:
  * 'data'`, with `diff`: the changes from the workflow's previous data, by
  * identity — see diff.js), with the creation and destruction of every workflow in between
  * (`_event: 'create'` / `'destroy'`), in the order they occurred.
  *
- * Events: `step` ({ index, phase, type, label, events, pending, timers, errors }),
+ * Events: `step` ({ index, phase, type, label, events, pending, timers, errors, failures }),
+ * `failures` being the failed checks of the step (`{ check, message }`),
  * `phase` being `setup`, `run` or `drain`.
  */
 export class PrngRunner {
@@ -81,6 +86,7 @@ export class PrngRunner {
     this._pollKeys = new Set(); // keys of the requests fired by ticks
     this._lastData = new WeakMap(); // workflow -> the data it last committed
     this._labels = new Map(); // workflow -> label
+    this._checkedRequestCount = 0; // the requests the checks have seen
     this._steps = [];
     this._events = new EventEmitter({ target: this });
   }
@@ -303,9 +309,24 @@ export class PrngRunner {
       errors,
       pending: this._MisoClient.lorem.pendingRequests,
       timers: this._clock.size,
+      failures: this._check(),
     });
     this._steps.push(step);
     this._events.emit('step', step);
+  }
+
+  // runs the scenario's checks on what the step did: the requests issued
+  // since the last step
+  _check() {
+    const requests = this._MisoClient.lorem.requests.slice(this._checkedRequestCount);
+    this._checkedRequestCount += requests.length;
+    const failures = [];
+    for (const check of this._scenario.checks || []) {
+      for (const message of check.run({ requests, context: this._context }) || []) {
+        failures.push({ check: check.name, message });
+      }
+    }
+    return failures;
   }
 
   _onData({ workflow, ...event }) {

@@ -154,7 +154,7 @@ A pseudo-random runner for the workflows, reproducible by seed, shared by the de
 
 - `PrngRunner(MisoClient, scenario, { seed, operations })` (`runner.js`) — steps of user operations (picked by the scenario), resolves of held API requests (the dev tool's `LoremPlugin` in deferred mode) and virtual clock ticks; records each step's data events (with an identity diff, `diff.js`), lifecycle events, errors, and pending requests. The run is drained (resolves and ticks only) after the operations.
 - `TestablePlugin` (`std:testable`, `testable.js`) — the hooks a test drives the SDK by, as `MisoClient.testable`: the `clock` the API iterables poll on (`VirtualClock`, `clock.js`), and the count of `unfinishedRequests` (an API middleware). `config()` resets them. The place for further test hooks.
-- `scenarios` (`scenarios/*.js`) — `{ name, watch(workflow), setup(context), operations(context) }`: `watch` picks the workflows whose data events get recorded (the runner subscribes to every workflow off the client's `workflow` event, ahead of its construction commit); `ask` so far.
+- `scenarios` (`scenarios/*.js`) — `{ name, watch(workflow), setup(context), operations(context), checks }`: `watch` picks the workflows whose data events get recorded (the runner subscribes to every workflow off the client's `workflow` event, ahead of its construction commit); `checks` are assertions `{ name, run({ requests, context }) }` run at the end of every step on the API requests the step issued, returning failure messages (recorded as the step's `failures`, shown in the page's Checks column, failing the CLI run); `ask` so far (check: every `POST /ask/questions` carries a non-blank `metadata.question_source`).
 - `format.js` — run-independent renditions of steps (`formatStep`, `summarize`, `describeRequest`, ...), shared by the page and the CLI.
 
 ```bash
@@ -165,4 +165,4 @@ npm run workflow -- --summary                  # random seed, summary only
 npm run workflow -- --seed 123 --json          # JSON (request payloads carry run-specific ids)
 ```
 
-The CLI (`bin/run.js`) runs the same composition as the page (`@miso.ai/client-sdk/detached/node.js`), so a seed's steps match the page's table; it exits 1 on a failed run or any workflow error.
+The CLI (`bin/run.js`) runs the same composition as the page (`@miso.ai/client-sdk/detached/node.js`), so a seed's steps match the page's table; it exits 1 on a failed run, any workflow error, or any failed check.

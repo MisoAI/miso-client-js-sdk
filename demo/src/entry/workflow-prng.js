@@ -38,10 +38,12 @@ if (seedInUrl) {
 let operationCount = 0;
 let eventCount = 0;
 let errorCount = 0;
+let failureCount = 0;
 
 runner.on('step', step => {
   eventCount += step.events.length;
   errorCount += step.errors.length;
+  failureCount += step.failures.length;
   step.type === 'operation' && operationCount++;
   stepCountElement.textContent = `${step.index}`;
   operationCountElement.textContent = `${operationCount} / ${runner.operationCount}`;
@@ -54,8 +56,12 @@ runner.on('step', step => {
 (async () => {
   try {
     await runner.run();
-    resultElement.style.color = errorCount ? 'red' : 'green';
-    resultElement.textContent = errorCount ? `Done, ${errorCount} error(s)` : 'Done';
+    const problems = [
+      errorCount && `${errorCount} error(s)`,
+      failureCount && `${failureCount} failed check(s)`,
+    ].filter(Boolean).join(', ');
+    resultElement.style.color = problems ? 'red' : 'green';
+    resultElement.textContent = problems ? `Done, ${problems}` : 'Done';
   } catch (error) {
     console.error(error);
     resultElement.style.color = 'red';
@@ -64,13 +70,14 @@ runner.on('step', step => {
 })();
 
 // render //
-function renderStep({ index, phase, type, label, events, errors, pending }) {
+function renderStep({ index, phase, type, label, events, errors, pending, failures }) {
   return `
-    <tr data-type="${type}" data-phase="${phase}">
+    <tr data-type="${type}" data-phase="${phase}"${failures.length ? ' data-failed' : ''}>
       <td>${index}</td>
       <td>${escapeHtml(label)}</td>
       <td colspan="2">${renderEvents(events, errors)}</td>
       <td class="pending">${renderPending(pending)}</td>
+      <td class="checks">${renderFailures(failures)}</td>
     </tr>
   `;
 }
@@ -145,12 +152,20 @@ function renderPending(pending) {
   return pending.map(request => `<div>${escapeHtml(describeRequest(request))}</div>`).join('');
 }
 
+// blank when every check passed
+function renderFailures(failures) {
+  return failures.map(({ check, message }) => `<div class="failure"><span class="check">${escapeHtml(check)}</span> ${escapeHtml(message)}</div>`).join('');
+}
+
 function escapeHtml(value = '') {
   return `${value}`.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function logStep({ index, label, events, errors }) {
+function logStep({ index, label, events, errors, failures }) {
   console.log(`[#${index}] ${label}`, ...events, ...errors);
+  for (const { check, message } of failures) {
+    console.error(`[#${index}] check ${check} failed: ${message}`);
+  }
 }
 
 function parseRange(value) {

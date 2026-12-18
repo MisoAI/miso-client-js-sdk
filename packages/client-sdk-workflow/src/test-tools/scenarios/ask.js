@@ -38,6 +38,19 @@ export default {
     client.workflows.ask;
   },
 
+  checks: [
+    {
+      // every question asked carries where it comes from
+      name: 'question_source',
+      run({ requests }) {
+        return requests
+          .filter(isQuestionRequest)
+          .filter(({ body }) => isBlank(body && body.metadata && body.metadata.question_source))
+          .map(({ key, body }) => `#${key} POST questions: blank metadata.question_source (${JSON.stringify(body && body.metadata && body.metadata.question_source)})`);
+      },
+    },
+  ],
+
   // The user operations, one at a time: each is picked when the runner pulls
   // it, among the ones available as of then. Yields undefined when the user
   // does nothing at the moment.
@@ -140,6 +153,22 @@ function availableOperations({ client, prng, inputs, label }) {
 }
 
 // helpers //
+function isQuestionRequest({ method, url }) {
+  return method === 'POST' && pathOf(url).endsWith('/ask/questions');
+}
+
+function pathOf(url) {
+  try {
+    return new URL(url).pathname;
+  } catch (_) {
+    return url.split('?')[0];
+  }
+}
+
+function isBlank(value) {
+  return typeof value !== 'string' || !value.trim();
+}
+
 // whether any question of the chain is still being answered (as the ask
 // workflow's own follow-up hold tells it)
 function isChainPending(client) {

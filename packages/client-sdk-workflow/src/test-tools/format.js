@@ -105,7 +105,7 @@ export function stringify(data, space = 2) {
 
 // A step as plain text: the step line, then its events (each with its diff),
 // errors, and pending requests, indented
-export function formatStep({ index, phase, type, label, events, errors, pending }, { data = false } = {}) {
+export function formatStep({ index, phase, type, label, events, errors, pending, failures = [] }, { data = false } = {}) {
   const lines = [`[#${index}] ${phase} · ${type} · ${label}`];
   for (const event of events) {
     if (event._event !== 'data') {
@@ -128,6 +128,9 @@ export function formatStep({ index, phase, type, label, events, errors, pending 
   }
   for (const { workflow, error } of errors) {
     lines.push(`  ! ${workflow || ''} error: ${error && error.message || `${error}`}`);
+  }
+  for (const { check, message } of failures) {
+    lines.push(`  ✗ check ${check}: ${message}`);
   }
   if (pending.length) {
     lines.push(`  pending: ${pending.map(describeRequest).join(', ')}`);

@@ -63,6 +63,7 @@ try {
 
 const { steps } = runner;
 const errorCount = steps.reduce((sum, step) => sum + step.errors.length, 0);
+const failureCount = steps.reduce((sum, step) => sum + step.failures.length, 0);
 const summary = {
   seed: runner.seed,
   scenario: scenario.name,
@@ -71,7 +72,8 @@ const summary = {
   events: steps.reduce((sum, step) => sum + step.events.length, 0),
   requests: MisoClient.lorem.requests.length,
   errors: errorCount,
-  result: failure ? `failed: ${failure.message}` : errorCount ? `done, ${errorCount} error(s)` : 'done',
+  failures: failureCount,
+  result: failure ? `failed: ${failure.message}` : errorCount || failureCount ? `done, ${describeProblems(errorCount, failureCount)}` : 'done',
 };
 
 if (args.json) {
@@ -83,7 +85,14 @@ if (args.json) {
   failure && console.error(failure);
 }
 
-process.exit(failure || errorCount ? 1 : 0);
+process.exit(failure || errorCount || failureCount ? 1 : 0);
+
+function describeProblems(errorCount, failureCount) {
+  return [
+    errorCount && `${errorCount} error(s)`,
+    failureCount && `${failureCount} failed check(s)`,
+  ].filter(Boolean).join(', ');
+}
 
 // the event plumbing left out, as on the page, so the output of a seed is
 // the same on every run
