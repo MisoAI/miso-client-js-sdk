@@ -1,9 +1,6 @@
 // the browser-free composition: core + workflows, no UI
 import MisoClient from '@miso.ai/client-sdk/detached/node.js';
-import { PrngRunner, describeRequest } from '../prng/runner.js';
-import ask from '../prng/ask.js';
-
-const SCENARIOS = { ask };
+import { PrngRunner, scenarios, describeRequest, describeAction, splitDataEvent, summarize, describeDiffEntry, formatPath, stringify, DIFF_MARKS } from '@miso.ai/client-sdk-workflow/test-tools';
 
 const urlParams = new URLSearchParams(window.location.search);
 const seedInUrl = urlParams.has('seed');
@@ -23,7 +20,7 @@ const requestCountElement = document.getElementById('request-count');
 const copySeedButton = document.getElementById('copy-seed');
 const lockSeedButton = document.getElementById('lock-seed');
 
-const scenario = SCENARIOS[mainElement.dataset.workflow];
+const scenario = scenarios[mainElement.dataset.workflow];
 const runner = new PrngRunner(MisoClient, scenario, { seed, operations });
 window.runner = runner;
 
@@ -107,7 +104,8 @@ function renderLifecycleEvent({ workflow, _event }) {
   `;
 }
 
-function renderDataEvent({ workflow, _event, _action, ts, defaultPrevented, preventDefault, action, request, diff, ...data }) {
+function renderDataEvent(event) {
+  const { workflow, action, request, data } = splitDataEvent(event);
   const { status, ongoing } = data;
   return `
     <div class="event">
@@ -135,56 +133,9 @@ function renderDiff({ _event, diff }) {
   return `<div class="diff">${diff.map(renderDiffEntry).join('')}</div>`;
 }
 
-const DIFF_MARKS = {
-  add: '+',
-  remove: '−',
-  change: '~',
-  identity: '≡',
-};
-
-function renderDiffEntry({ type, path, before, after }) {
-  const key = path[path.length - 1];
-  let text;
-  switch (type) {
-    case 'add':
-      text = ` = ${formatValue(after, key)}`;
-      break;
-    case 'remove':
-      text = ` (was ${formatValue(before, key)})`;
-      break;
-    case 'change':
-      text = `: ${formatValue(before, key)} → ${formatValue(after, key)}`;
-      break;
-    case 'identity':
-      text = ` ${formatValue(after, key)} (new identity, deep-equal)`;
-      break;
-  }
-  return `<div class="entry" data-type="${type}"><span class="mark">${DIFF_MARKS[type]}</span> <span class="path">${escapeHtml(formatPath(path))}</span>${escapeHtml(text)}</div>`;
-}
-
-function formatPath(path) {
-  if (!path.length) {
-    return '(root)';
-  }
-  return path.reduce((acc, k) => typeof k === 'number' ? `${acc}[${k}]` : acc ? `${acc}.${k}` : k, '');
-}
-
-// a short, run-independent rendition of a value
-function formatValue(value, key) {
-  if (key === 'session' && value) {
-    return `#${value.index}`;
-  }
-  if (typeof value === 'string') {
-    return value.length > 40 ? `${JSON.stringify(value.slice(0, 40))}… (${value.length}ch)` : JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return `[${value.length}]`;
-  }
-  if (value && typeof value === 'object') {
-    const keys = Object.keys(value);
-    return `{${keys.slice(0, 3).join(', ')}${keys.length > 3 ? ', …' : ''}}`;
-  }
-  return `${value}`;
+function renderDiffEntry(entry) {
+  const { type, path } = entry;
+  return `<div class="entry" data-type="${type}"><span class="mark">${DIFF_MARKS[type]}</span> <span class="path">${escapeHtml(formatPath(path))}</span>${escapeHtml(describeDiffEntry(entry))}</div>`;
 }
 
 function renderPending(pending) {
@@ -192,42 +143,6 @@ function renderPending(pending) {
     return `<span class="none">(none)</span>`;
   }
   return pending.map(request => `<div>${escapeHtml(describeRequest(request))}</div>`).join('');
-}
-
-function describeAction(action) {
-  if (!action) {
-    return '(no action)';
-  }
-  const { name, role, value } = action;
-  return name === 'write' ? `write ${role}=${value === undefined ? '(unset)' : value}` : name;
-}
-
-// the gist of the data: what tells one commit from another
-function summarize({ value, error, feedback }) {
-  const parts = [];
-  if (value) {
-    const { question_id, answer_stage, answer, finished, revision, sources, followup_questions } = value;
-    question_id && parts.push(`qid=${question_id.slice(0, 8)}`);
-    answer_stage && parts.push(`stage=${answer_stage}`);
-    answer !== undefined && parts.push(`answer=${answer.length}ch`);
-    finished !== undefined && parts.push(`finished=${finished}`);
-    revision !== undefined && parts.push(`rev=${revision}`);
-    sources && parts.push(`sources=${sources.length}`);
-    followup_questions && parts.push(`follow-ups=${followup_questions.length}`);
-  }
-  feedback !== undefined && parts.push(`feedback=${feedback}`);
-  error && parts.push(`error=${error.message || error}`);
-  return parts.join(' ');
-}
-
-function stringify(data) {
-  // session and request objects are verbose but stable: keep them brief
-  return JSON.stringify(data, (key, value) => {
-    if (key === 'session' && value) {
-      return `#${value.index}`;
-    }
-    return value;
-  }, 2);
 }
 
 function escapeHtml(value = '') {

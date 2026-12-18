@@ -1,4 +1,4 @@
-import { pickWeighted } from './utils.js';
+import { pickWeighted } from '../utils.js';
 
 // The Ask workflow with the default configuration: the user operations of
 // the spec (packages/client-sdk-workflow/spec.md, "Actions by user

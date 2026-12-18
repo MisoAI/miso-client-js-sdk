@@ -59,6 +59,7 @@ Key points that are easy to get wrong:
 | `src/default-options.js` | Built-in non-layout default options per workflow, seeded into the store by the plugin |
 | `src/defaults.js` | `WorkflowDefaults` — the defaults store |
 | `src/source.js` | Adapts `client.api.*` into the data source function `DataActor` calls |
+| `src/test-tools/` | Testing/debugging tools, exported on the `@miso.ai/client-sdk-workflow/test-tools` subpath (kept off the main entry: they pull in the dev tool's mock API) — see below |
 
 ## Workflow class hierarchy
 
@@ -146,3 +147,22 @@ Actors, each subscribing to some fields and updating others:
 6. Layouts call `notifyUpdate()` → view state published to `view:<role>`; the workflow watches the main role's view state to emit lifecycle events (`loading`, `ready`, `done`, ...).
 7. `TrackersActor` observes rendered items for impression/viewable/click and triggers `tracker`; the workflow builds the interaction payload (session, request, miso_id, custom context) and triggers `interaction`; `InteractionsActor` sends it to the API.
 8. `restart()` starts a new session: in-flight fetches are aborted, stale hub data is ignored, and (for Ask) downstream follow-up workflows are destroyed.
+
+## Test tools (`src/test-tools/`)
+
+A pseudo-random runner for the workflows, reproducible by seed, shared by the demo's PRNG page (`demo/page/workflow/prng/`), the CLI, and (later) the tests:
+
+- `PrngRunner(MisoClient, scenario, { seed, operations })` (`runner.js`) — steps of user operations (picked by the scenario), resolves of held API requests (the dev tool's `LoremPlugin` in deferred mode) and virtual clock ticks; records each step's data events (with an identity diff, `diff.js`), lifecycle events, errors, and pending requests. The run is drained (resolves and ticks only) after the operations.
+- `TestablePlugin` (`std:testable`, `testable.js`) — the hooks a test drives the SDK by, as `MisoClient.testable`: the `clock` the API iterables poll on (`VirtualClock`, `clock.js`), and the count of `unfinishedRequests` (an API middleware). `config()` resets them. The place for further test hooks.
+- `scenarios` (`scenarios/*.js`) — `{ name, setup(context), operations(context) }`; `ask` so far.
+- `format.js` — run-independent renditions of steps (`formatStep`, `summarize`, `describeRequest`, ...), shared by the page and the CLI.
+
+```bash
+npm run workflow -- --seed 123                 # print every step of a seeded run (from the repo root)
+npm run workflow -- --seed 123 --ops 10-40     # the number of user operations (default 5-20)
+npm run workflow -- --seed 123 --data          # with the full data of each data event
+npm run workflow -- --summary                  # random seed, summary only
+npm run workflow -- --seed 123 --json          # JSON (request payloads carry run-specific ids)
+```
+
+The CLI (`bin/run.js`) runs the same composition as the page (`@miso.ai/client-sdk/detached/node.js`), so a seed's steps match the page's table; it exits 1 on a failed run or any workflow error.

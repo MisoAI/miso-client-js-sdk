@@ -65,20 +65,3 @@ export class VirtualClock {
   }
 
 }
-
-/**
- * A plugin making the API iterables poll on the virtual clock.
- */
-export function virtualClockPlugin(clock) {
-  return class VirtualClockPlugin {
-
-    static get id() {
-      return 'demo:virtual-clock';
-    }
-
-    install(MisoClient, { setPollingOptions }) {
-      setPollingOptions({ timer: clock });
-    }
-
-  };
-}

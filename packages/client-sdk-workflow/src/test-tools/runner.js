@@ -1,9 +1,10 @@
 import { EventEmitter } from '@miso.ai/commons';
 import { lorem } from '@miso.ai/lorem';
 import { LoremPlugin } from '@miso.ai/client-sdk-dev-tool';
-import { VirtualClock, virtualClockPlugin } from './clock.js';
+import TestablePlugin from './testable.js';
 import { pickWeighted } from './utils.js';
 import { diff } from './diff.js';
+import { describeRequest } from './format.js';
 
 const DEFAULT_OPERATIONS = [5, 20];
 
@@ -75,8 +76,6 @@ export class PrngRunner {
     this._apiSeed = this._prng.seed();
     this._inputs = lorem({ seed: this._prng.seed() });
     this._operationCount = Array.isArray(operations) ? this._prng.randomInt(...operations) : operations;
-    this._clock = new VirtualClock();
-    this._unfinishedRequests = 0; // API requests not done yet, held ones included
     this._pollKeys = new Set(); // keys of the requests fired by ticks
     this._lastData = new WeakMap(); // workflow -> the data it last committed
     this._labels = new Map(); // workflow -> label
@@ -99,6 +98,10 @@ export class PrngRunner {
 
   get client() {
     return this._client;
+  }
+
+  get _clock() {
+    return this._MisoClient.testable.clock;
   }
 
   async run() {
@@ -173,8 +176,7 @@ export class PrngRunner {
   _init() {
     const MisoClient = this._MisoClient;
     MisoClient.plugins.use(LoremPlugin, { deferred: true, seed: this._apiSeed, speedRate: SPEED_RATE });
-    MisoClient.plugins.use(virtualClockPlugin(this._clock));
-    MisoClient.plugins.use(requestTrackerPlugin(this));
+    MisoClient.plugins.use(TestablePlugin, {});
     const client = this._client = new MisoClient('...');
     client.workflows.on && client.workflows.on('error', event => this._onError(event));
     // the lifecycle of every workflow, subworkflows included
@@ -269,7 +271,7 @@ export class PrngRunner {
       await new Promise(resolve => setTimeout(resolve));
       const previous = fingerprint;
       fingerprint = this._fingerprint();
-      if (fingerprint === previous && this._unfinishedRequests === this._MisoClient.lorem.pendingRequests.length) {
+      if (fingerprint === previous && this._MisoClient.testable.unfinishedRequests === this._MisoClient.lorem.pendingRequests.length) {
         return;
       }
     }
@@ -327,29 +329,6 @@ export class PrngRunner {
 
 }
 
-// A plugin counting the API requests not done yet: an API middleware wraps
-// the whole request, from the passes to the parsed response
-function requestTrackerPlugin(runner) {
-  return class RequestTrackerPlugin {
-
-    static get id() {
-      return 'demo:request-tracker';
-    }
-
-    install(MisoClient, { addApiMiddleware }) {
-      addApiMiddleware(async (request, next) => {
-        runner._unfinishedRequests++;
-        try {
-          return await next();
-        } finally {
-          runner._unfinishedRequests--;
-        }
-      });
-    }
-
-  };
-}
-
 // the index of a workflow in its chain, the first one being 0
 function chainIndex(workflow) {
   let index = 0;
@@ -357,16 +336,4 @@ function chainIndex(workflow) {
     index++;
   }
   return index;
-}
-
-export function describeRequest(request) {
-  if (!request) {
-    return '(unknown request)';
-  }
-  const { key, method, url } = request;
-  let path = url;
-  try {
-    path = new URL(url).pathname;
-  } catch (_) {}
-  return `#${key} ${method} ${path}`;
 }

@@ -36,6 +36,7 @@
     "@miso.ai/client-sdk-algolia": "file:packages/client-sdk-algolia",
     "@miso.ai/client-sdk-codegen": "file:packages/client-sdk-codegen",
     "@miso.ai/client-sdk-dev-tool": "file:packages/client-sdk-dev-tool",
+    "@miso.ai/client-sdk-workflow": "file:packages/client-sdk-workflow",
     "@miso.ai/progressive-markdown": "file:packages/progressive-markdown",
     "@miso.ai/doc-utils": "^1.0.0",
     "@miso.ai/lorem": "^0.10.0-beta.1",

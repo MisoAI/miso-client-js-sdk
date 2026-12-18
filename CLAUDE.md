@@ -20,6 +20,9 @@ npm run test --workspace=packages/progressive-markdown
 # Start development server (requires demo/.env with DEFAULT_API_KEY)
 npm run start
 
+# Run a workflow scenario by seed and print its steps (PRNG runner, see packages/client-sdk-workflow/CLAUDE.md)
+npm run workflow -- --seed 123
+
 # Run e2e tests with Playwright
 npm run e2e
 
