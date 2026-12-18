@@ -21,20 +21,16 @@
     "@11ty/eleventy-plugin-syntaxhighlight": "^5.0.0",
     "@koa/cors": "^5.0.0",
     "@koa/router": "^12.0.0",
-    "@vitejs/plugin-vue": "^5.2.4",
     "js-yaml": "^4.1.0",
     "koa": "^2.14.1",
     "koa-body": "^8.0.1",
     "markdown-it": "^14.3.0",
     "markdown-it-anchor": "^8.4.1",
-    "npm-run-all": "^4.1.5",
-    "rollup-plugin-styles": "^4.0.0",
-    "vue": "^3.5.16"
+    "npm-run-all": "^4.1.5"
   },
   "dependencies": {
     "@miso.ai/client-sdk": "file:packages/client-sdk",
     "@miso.ai/client-sdk-algolia": "file:packages/client-sdk-algolia",
-    "@miso.ai/client-sdk-codegen": "file:packages/client-sdk-codegen",
     "@miso.ai/client-sdk-dev-tool": "file:packages/client-sdk-dev-tool",
     "@miso.ai/client-sdk-workflow": "file:packages/client-sdk-workflow",
     "@miso.ai/progressive-markdown": "file:packages/progressive-markdown",

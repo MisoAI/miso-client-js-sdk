@@ -1,6 +1,7 @@
 {
   "name": "@miso.ai/client-sdk-codegen",
   "description": "Client SDK code generator",
+  "private": true,
   "type": "module",
   "main": "dist/cjs/index.js",
   "module": "src/index.js",

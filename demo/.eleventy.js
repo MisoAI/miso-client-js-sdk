@@ -4,7 +4,6 @@ import { EleventyRenderPlugin } from "@11ty/eleventy";
 import markdownIt from 'markdown-it';
 import markdownItAnchor from 'markdown-it-anchor';
 import syntaxHighlight from "@11ty/eleventy-plugin-syntaxhighlight";
-import { codegen } from '@miso.ai/client-sdk-codegen';
 import yaml from 'js-yaml';
 import Data from './data.js';
 
@@ -26,7 +25,6 @@ export default function(config) {
   config.addPassthroughCopy('page/**/*.js');
   config.addWatchTarget('./scss/');
   config.addWatchTarget('./src/');
-  config.addWatchTarget('./node_modules/@miso.ai/client-sdk-codegen/');
   config.setServerOptions({
     liveReload: false, // for AMP
     domDiff: false,
@@ -78,12 +76,6 @@ class Helpers {
   isCurrentPage(pageUrl, chapter, path) {
     return pageUrl === '/' + chapter + (path || '') + '/';
   }
-
-  codegen(options) {
-    const apiKey = resolveApiKey(options);
-    // TODO: we need this to watch for codegen package changes
-    return codegen({ ...options, dryRun: true, apiKey }).concat();
-  }
 }
 
 function generateJwt(user_id, secret) {
@@ -92,20 +84,4 @@ function generateJwt(user_id, secret) {
   const payload = b64(JSON.stringify({ user_id, exp: Math.floor(Date.now() / 1000) + 3600 }));
   const signature = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${signature}`;
-}
-
-function resolveApiKey(options) {
-  let { apiKey = '' } = options;
-  if (!apiKey) {
-    apiKey = options.workflow === 'search' || options.workflow === 'recommendation' ? 'env.DEFAULT_API_KEY' : 'env.DEFAULT_ASK_API_KEY';
-  }
-  let i = 0;
-  while (apiKey.startsWith('env.')) {
-    apiKey = process.env[apiKey.slice(4)] || '';
-    i++;
-    if (i > 10) {
-      break;
-    }
-  }
-  return apiKey;
 }
