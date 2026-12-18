@@ -210,6 +210,17 @@ class Workflow extends Component {
     return this;
   }
 
+  // restart, unless the current session is still untouched (status initial:
+  // nothing requested nor committed in it yet), so a fresh workflow's first
+  // query reuses the session created at construction instead of resetting
+  // twice
+  _restartIfNecessary(...args) {
+    if (this.status !== STATUS.INITIAL) {
+      this.restart(...args);
+    }
+    return this;
+  }
+
   _emitInterruptEventIfNecessary() {
     const { main } = this._roles;
     if (!main) {

@@ -111,7 +111,7 @@ class SearchBasedWorkflow extends Workflow {
       // start the new session here, ahead of the query dispatch: the hub
       // queues reentrant emissions, so a restart inside _query() would land
       // its session-reset data commit after the request's loading commit
-      this.restart({ type: REQUEST_TYPE.QUERY });
+      this._restartIfNecessary({ type: REQUEST_TYPE.QUERY });
     }
     this._hub.update(fields.query(), args);
   }
