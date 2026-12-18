@@ -154,7 +154,7 @@ A pseudo-random runner for the workflows, reproducible by seed, shared by the de
 
 - `PrngRunner(MisoClient, scenario, { seed, operations })` (`runner.js`) — steps of user operations (picked by the scenario), resolves of held API requests (the dev tool's `LoremPlugin` in deferred mode) and virtual clock ticks; records each step's data events (with an identity diff, `diff.js`), lifecycle events, errors, and pending requests. The run is drained (resolves and ticks only) after the operations.
 - `TestablePlugin` (`std:testable`, `testable.js`) — the hooks a test drives the SDK by, as `MisoClient.testable`: the `clock` the API iterables poll on (`VirtualClock`, `clock.js`), and the count of `unfinishedRequests` (an API middleware). `config()` resets them. The place for further test hooks.
-- `scenarios` (`scenarios/*.js`) — `{ name, setup(context), operations(context) }`; `ask` so far.
+- `scenarios` (`scenarios/*.js`) — `{ name, watch(workflow), setup(context), operations(context) }`: `watch` picks the workflows whose data events get recorded (the runner subscribes to every workflow off the client's `workflow` event, ahead of its construction commit); `ask` so far.
 - `format.js` — run-independent renditions of steps (`formatStep`, `summarize`, `describeRequest`, ...), shared by the page and the CLI.
 
 ```bash

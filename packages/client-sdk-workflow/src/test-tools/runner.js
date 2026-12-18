@@ -46,10 +46,12 @@ const TICK_DECAY_PER_PENDING_POLL = 0.3;
  * (resolves and ticks don't count). Once they are all done, the run drains:
  * it resolves and ticks until no request is pending and no poll is left.
  *
- * A scenario is `{ name, setup(context), operations(context) }`:
- * - `setup()` creates the workflows and returns the ones to watch, as
- *   `{ sources: [{ on(name, fn) }] }`, each emitting `data` events carrying
- *   `workflow`;
+ * A scenario is `{ name, watch(workflow), setup(context), operations(context) }`:
+ * - `watch()` tells the workflows whose data events to record (all of them
+ *   if absent). The runner subscribes to every workflow as it is created —
+ *   before its construction commit — and asks at each data event, by which
+ *   time the workflow is fully constructed;
+ * - `setup()` creates the initial workflows;
  * - `operations()` returns an iterable of user operations, `{ run() }`,
  *   run() performing it and returning a label of what it did. The runner
  *   pulls the next one only when it is time for an operation, so the
@@ -108,10 +110,7 @@ export class PrngRunner {
     this._init();
     // step 0: the setup, e.g. the construction commits
     this._begin();
-    const { sources } = this._scenario.setup(this._context);
-    for (const source of sources) {
-      source.on('data', event => this._onData(event));
-    }
+    this._scenario.setup(this._context);
     await this._settle();
     this._end({ phase: 'setup', type: 'setup', label: `setup (${this._scenario.name})` });
 
@@ -179,9 +178,13 @@ export class PrngRunner {
     MisoClient.plugins.use(TestablePlugin, {});
     const client = this._client = new MisoClient('...');
     client.workflows.on && client.workflows.on('error', event => this._onError(event));
-    // the lifecycle of every workflow, subworkflows included
+    // the lifecycle of every workflow, subworkflows included, and the data
+    // events of the watched ones: the `workflow` event fires before the
+    // construction commit (the session reset), so it is captured too
+    const watch = this._scenario.watch || (() => true);
     client.on('workflow', workflow => {
       this._onLifecycle(workflow, 'create');
+      workflow.on('data', event => watch(workflow) && this._onData({ workflow, ...event }));
       workflow.on('destroy', () => this._onLifecycle(workflow, 'destroy'));
     });
 

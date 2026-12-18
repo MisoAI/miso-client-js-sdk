@@ -28,11 +28,14 @@ export default {
 
   name: 'ask',
 
+  // the ask chain, not its autocomplete subworkflows
+  watch(workflow) {
+    return workflow._name === 'ask';
+  },
+
   setup({ client }) {
-    const asks = client.workflows.asks;
     // the root workflow, created (and its construction commit made) here
     client.workflows.ask;
-    return { sources: [asks] };
   },
 
   // The user operations, one at a time: each is picked when the runner pulls

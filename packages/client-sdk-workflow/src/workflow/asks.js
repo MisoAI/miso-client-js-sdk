@@ -61,7 +61,7 @@ class Asks extends WorkflowContext {
    * @type {Ask}
    */
   get root() {
-    return this._root;
+    return this._root; // TODO: should we lazy init this?
   }
 
   /**
