@@ -21,29 +21,18 @@ export default class TestablePlugin {
   }
 
   constructor() {
-    this._reset();
+    this._clock = new VirtualClock();
+    this._unfinishedRequests = 0;
   }
 
   config() {
-    this._reset();
-  }
-
-  _reset() {
-    this._clock = new VirtualClock();
+    this._clock.reset();
     this._unfinishedRequests = 0;
   }
 
   install(MisoClient, { setPollingOptions, addApiMiddleware }) {
     MisoClient.testable = new Testable(this);
-    // delegates to the current clock, so that a reset takes effect
-    setPollingOptions({
-      timer: {
-        setInterval: (fn, interval) => this._clock.setInterval(fn, interval),
-        clearInterval: id => this._clock.clearInterval(id),
-        setTimeout: (fn, timeout) => this._clock.setTimeout(fn, timeout),
-        clearTimeout: id => this._clock.clearTimeout(id),
-      },
-    });
+    setPollingOptions({ timer: this._clock });
     addApiMiddleware(async (request, next) => {
       this._unfinishedRequests++;
       try {
