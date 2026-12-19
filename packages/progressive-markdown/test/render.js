@@ -4,7 +4,7 @@ import * as assert from 'uvu/assert';
 import { lorem as _lorem } from '@miso.ai/lorem';
 
 import { TestRunner, presetMiso } from '../src/index.js';
-import MockElement from './mock-element.js';
+import { createElement } from './dom.js';
 
 // SEEDS=<n> sweeps n seeds (default 10); SEED=<seed> runs that single seed
 const SEED = process.env.SEED ? parseInt(process.env.SEED) : undefined;
@@ -21,7 +21,7 @@ function formatStats({ conflicts, overwrites, updates }) {
 function runSeed(seed, tag) {
   console.log(`[${tag}] seed = ${seed}`);
 
-  const elements = [new MockElement(), new MockElement()];
+  const elements = [createElement(), createElement()];
   const runner = new TestRunner(elements, {
     seed,
     renderer: { presets: [presetMiso] },
@@ -64,7 +64,7 @@ test('render: regression fixtures', () => {
     const { description, steps } = JSON.parse(readFileSync(new URL(file, dir), 'utf8'));
     console.log(`[fixture] ${file}${description ? ` — ${description}` : ''}`);
 
-    const runner = new TestRunner([new MockElement(), new MockElement()], {
+    const runner = new TestRunner([createElement(), createElement()], {
       replay: steps,
       renderer: { presets: [presetMiso] },
     });
