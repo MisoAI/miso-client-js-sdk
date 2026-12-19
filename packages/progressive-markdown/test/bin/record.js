@@ -5,7 +5,7 @@
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { TestRunner, presetMiso } from '../../src/index.js';
-import MockElement from '../mock-element.js';
+import { createElement } from '../dom.js';
 
 const seed = parseInt(process.argv[2]);
 const description = process.argv[3] || '';
@@ -15,7 +15,7 @@ if (!seed) {
   process.exit(1);
 }
 
-const runner = new TestRunner([new MockElement(), new MockElement()], {
+const runner = new TestRunner([createElement(), createElement()], {
   seed,
   record: true,
   renderer: { presets: [presetMiso] },
