@@ -46,22 +46,36 @@ const TICK_DECAY_PER_PENDING_POLL = 0.3;
  * (resolves and ticks don't count). Once they are all done, the run drains:
  * it resolves and ticks until no request is pending and no poll is left.
  *
- * A scenario is `{ name, watch(workflow), setup(context), operations(context), checks }`:
+ * A scenario is `{ name, watch(workflow), options(context), describe(options), setup(context), operations(context), checks }`:
  * - `watch()` tells the workflows whose data events to record (all of them
  *   if absent). The runner subscribes to every workflow as it is created —
  *   before its construction commit — and asks at each data event, by which
  *   time the workflow is fully constructed;
- * - `setup()` creates the initial workflows;
- * - `operations()` returns an iterable of user operations, `{ run() }`,
- *   run() performing it and returning a label of what it did. The runner
+ * - `options()` rolls the options of the run, e.g. how the workflows are
+ *   configured, off a pseudo-random stream of its own (`{ prng, inputs }`):
+ *   a plain object, kept as `context.options` (and `runner.options`) for
+ *   the setup, the operations and the checks to go by;
+ * - `describe()` tells the special configurations the options stand for,
+ *   one line each (e.g. `autoQuery()`), none for the default configuration:
+ *   `runner.configurations`, for the page and the CLI to list;
+ * - `setup()` creates the initial workflows, configured by the options. It
+ *   may return what the page load does, `{ name, label }`, like a user
+ *   operation (e.g. a query off the URL): the label shows in the setup
+ *   step, and the checks of the step get it as their `operation`;
+ * - `operations()` returns an iterable of user operations, `{ name, run() }`,
+ *   `name` telling which operation it is (for the checks to go by), run()
+ *   performing it and returning a label of what it did. The runner
  *   pulls the next one only when it is time for an operation, so the
  *   scenario decides on it against the state as of then (a generator suits
  *   it well). An operation of undefined means nothing can be done at the
  *   moment: the runner does something else instead.
  * - `checks` are the assertions run at the end of every step, `{ name,
- *   run({ requests, context }) }`, `requests` being the API requests issued
- *   during the step (`{ key, method, url, body }`); run() returns the
- *   messages of what failed (none if all is well).
+ *   run({ events, operation, context }) }`, `events` being the events of
+ *   the step (see below: a data event carries its `action` and `request`,
+ *   so a request is told off its loading commit), and
+ *   `operation` the user operation the step performed (what setup()
+ *   returned for the setup step, undefined for a resolve or a tick); run() returns the messages of what failed (none if
+ *   all is well).
  *
  * The step's `events` are the data events of the watched workflows (`_event:
  * 'data'`, with `diff`: the changes from the workflow's previous data, by
@@ -83,10 +97,13 @@ export class PrngRunner {
     this._apiSeed = this._prng.seed();
     this._inputs = lorem({ seed: this._prng.seed() });
     this._operationCount = Array.isArray(operations) ? this._prng.randomInt(...operations) : operations;
+    // the options of the run, rolled off a stream of their own as well, so a
+    // scenario rolling more of them leaves the steps of a seed as they are
+    const optionsPrng = lorem({ seed: this._prng.seed() }).prng;
+    this._options = Object.freeze((scenario.options && scenario.options({ prng: optionsPrng, inputs: this._inputs })) || {});
     this._pollKeys = new Set(); // keys of the requests fired by ticks
     this._lastData = new WeakMap(); // workflow -> the data it last committed
     this._labels = new Map(); // workflow -> label
-    this._checkedRequestCount = 0; // the requests the checks have seen
     this._steps = [];
     this._events = new EventEmitter({ target: this });
   }
@@ -98,6 +115,18 @@ export class PrngRunner {
   // the number of user operations the run performs
   get operationCount() {
     return this._operationCount;
+  }
+
+  // the options the scenario rolled for the run
+  get options() {
+    return this._options;
+  }
+
+  // the special configurations the options stand for, one line each (none
+  // for the default configuration)
+  get configurations() {
+    const { describe } = this._scenario;
+    return (describe && describe.call(this._scenario, this._options)) || [];
   }
 
   get steps() {
@@ -116,9 +145,10 @@ export class PrngRunner {
     this._init();
     // step 0: the setup, e.g. the construction commits
     this._begin();
-    this._scenario.setup(this._context);
+    const pageLoad = this._scenario.setup(this._context) || undefined;
     await this._settle();
-    this._end({ phase: 'setup', type: 'setup', label: `setup (${this._scenario.name})` });
+    const label = `setup (${this._scenario.name})${pageLoad && pageLoad.label ? `: ${pageLoad.label}` : ''}`;
+    this._end({ phase: 'setup', type: 'setup', label, operation: pageLoad });
 
     // run: user operations, interleaved with resolves and ticks
     const operations = this._scenario.operations(this._context)[Symbol.iterator]();
@@ -153,9 +183,11 @@ export class PrngRunner {
     while (kinds.length) {
       const kind = pickWeighted(this._prng, kinds);
       let run = kind.run;
+      let operation;
       if (kind.type === 'operation') {
-        const { value: operation, done } = operations.next();
-        if (done || !operation) {
+        const next = operations.next();
+        operation = next.value;
+        if (next.done || !operation) {
           kinds = kinds.filter(k => k !== kind);
           continue;
         }
@@ -171,7 +203,7 @@ export class PrngRunner {
           this._pollKeys.add(key);
         }
       }
-      this._end({ phase, type: kind.type, label });
+      this._end({ phase, type: kind.type, label, operation });
       return kind.type;
     }
     return undefined;
@@ -200,6 +232,8 @@ export class PrngRunner {
       MisoClient,
       prng: this._prng,
       inputs: this._inputs,
+      options: this._options,
+      page: MisoClient.testable.page,
       label(workflow) {
         return runner._label(workflow);
       },
@@ -295,7 +329,7 @@ export class PrngRunner {
     return [events.length, errors.length, lorem.requests.length, lorem.pendingRequests.length, this._clock.size].join();
   }
 
-  _end({ phase, type, label }) {
+  _end({ phase, type, label, operation }) {
     let { events, errors } = this._current;
     this._current = undefined;
     events = events.map(event => ({ ...event, workflow: this._label(event.workflow) }));
@@ -309,20 +343,18 @@ export class PrngRunner {
       errors,
       pending: this._MisoClient.lorem.pendingRequests,
       timers: this._clock.size,
-      failures: this._check(),
+      failures: this._check(events, operation),
     });
     this._steps.push(step);
     this._events.emit('step', step);
   }
 
-  // runs the scenario's checks on what the step did: the requests issued
-  // since the last step
-  _check() {
-    const requests = this._MisoClient.lorem.requests.slice(this._checkedRequestCount);
-    this._checkedRequestCount += requests.length;
+  // runs the scenario's checks on what the step did: its events, by the
+  // user operation it performed (if any)
+  _check(events, operation) {
     const failures = [];
     for (const check of this._scenario.checks || []) {
-      for (const message of check.run({ requests, context: this._context }) || []) {
+      for (const message of check.run({ events, operation, context: this._context }) || []) {
         failures.push({ check: check.name, message });
       }
     }

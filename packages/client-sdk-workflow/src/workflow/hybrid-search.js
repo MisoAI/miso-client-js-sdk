@@ -84,11 +84,11 @@ class HybridSearch extends SearchBasedWorkflow {
   }
 
   // query //
-  _buildPayload(payload, type, options) {
+  _buildPayload({ qs, ...payload } = {}, type, options) {
     payload = super._buildPayload(payload, type, options);
     // borrow the work from the sibling
     payload = disableAnswerForNonQueryRequest(payload, type);
-    payload = writeQuestionSourceToPayload(payload);
+    payload = writeQuestionSourceToPayload({ ...payload, qs });
     payload = this._writeQuestionIdToPayload(payload, type);
     if (payload.answer !== false) {
       // uses autoQuery params, so we want to apply to this workflow

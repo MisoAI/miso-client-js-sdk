@@ -1,9 +1,9 @@
 import { pickWeighted } from '../utils.js';
 
-// The Ask workflow with the default configuration: the user operations of
-// the spec (packages/client-sdk-workflow/spec.md, "Actions by user
-// operation"), performed as the view events the elements would emit — only
-// on what the user could see and act on at the moment.
+// The Ask workflow, its options rolled for the run (see options()): the user
+// operations of the spec (packages/client-sdk-workflow/spec.md, "Actions by
+// user operation"), performed as the view events the elements would emit —
+// only on what the user could see and act on at the moment.
 
 const ROLE = {
   QUERY: 'query',
@@ -12,6 +12,44 @@ const ROLE = {
   FOLLOW_UP_QUESTIONS: 'follow_up_questions',
   QUERY_SUGGESTIONS: 'query_suggestions',
 };
+
+// the user operations, by name
+const OPERATION = {
+  AUTO_QUERY: 'auto-query', // the page load, with autoQuery()
+  SUBMIT: 'submit',
+  FOLLOW_UP_CLICK: 'follow-up-click',
+  FOLLOW_UP_QUESTION_SELECT: 'follow-up-question-select',
+  QUERY_SUGGESTION_SELECT: 'query-suggestion-select',
+  FEEDBACK: 'feedback',
+};
+
+const QUESTION_SOURCE = {
+  ORGANIC: '_organic',
+  SUGGESTED_QUESTIONS: '_suggested_questions',
+  INLINE_QUESTION_LINK: '_inline_question_link',
+};
+
+// The question source each operation asks its question with (spec.md,
+// "Question source", "In the request"), a function telling it off the
+// options of the run. An operation not listed asks no question.
+const QUESTION_SOURCE_BY_OPERATION = {
+  // the URL's source, organic without one; no question without a query
+  [OPERATION.AUTO_QUERY]: ({ autoQuery: { q, qs } }) => q ? qs || QUESTION_SOURCE.ORGANIC : undefined,
+  [OPERATION.SUBMIT]: () => QUESTION_SOURCE.ORGANIC,
+  [OPERATION.FOLLOW_UP_CLICK]: () => QUESTION_SOURCE.INLINE_QUESTION_LINK,
+  [OPERATION.FOLLOW_UP_QUESTION_SELECT]: () => QUESTION_SOURCE.SUGGESTED_QUESTIONS,
+  [OPERATION.QUERY_SUGGESTION_SELECT]: () => QUESTION_SOURCE.SUGGESTED_QUESTIONS,
+};
+
+// How likely the page calls autoQuery() on the root workflow, the URL
+// carries a query when it does, and the query comes with a source
+const AUTO_QUERY_CHANCE = 2 / 3;
+const URL_QUERY_CHANCE = 2 / 3;
+const URL_SOURCE_CHANCE = 1 / 2;
+
+const PAGE_URL = 'https://example.com/answers';
+const QUERY_PARAM = 'q';
+const SOURCE_PARAM = 'qs';
 
 const FEEDBACK_VALUES = ['helpful', 'unhelpful', undefined];
 
@@ -33,20 +71,93 @@ export default {
     return workflow._name === 'ask';
   },
 
-  setup({ client }) {
+  // The options of the run:
+  // - autoQuery: whether the page calls autoQuery() on the root workflow
+  //   (as the ask combo does), `{ q, qs }` being the query and its source in
+  //   the URL the page is loaded at: none, the query alone, or both
+  options({ prng, inputs }) {
+    return {
+      autoQuery: prng.random() < AUTO_QUERY_CHANCE && urlQuery({ prng, inputs }),
+    };
+  },
+
+  // the special configurations of the run, as the options have them
+  describe({ autoQuery }) {
+    if (!autoQuery) {
+      return [];
+    }
+    const { search } = pageUrl(autoQuery);
+    return [search ? `autoQuery() w/ ${search}` : 'autoQuery()'];
+  },
+
+  setup({ client, options, page }) {
     // the root workflow, created (and its construction commit made) here
-    client.workflows.ask;
+    const workflow = client.workflows.ask;
+    if (!options.autoQuery) {
+      return undefined;
+    }
+    // page load: the query in the URL, if any, is asked right away
+    const url = pageUrl(options.autoQuery);
+    page.reset(url.href);
+    workflow.autoQuery();
+    return {
+      name: OPERATION.AUTO_QUERY,
+      label: `autoQuery() at ${url.pathname}${url.search}`,
+    };
   },
 
   checks: [
     {
-      // every question asked carries where it comes from
+      // Every question asked carries where it comes from: the source of
+      // the operation asking it (QUESTION_SOURCE_BY_OPERATION), in the
+      // request payload and in the metadata of the data. Told off the
+      // request's loading commit, the data event of action `request`: the
+      // ask workflow requests nothing but questions. A question asked by
+      // anything else (an operation asking none, a resolve, a tick) has no
+      // source to go by, and fails
       name: 'question_source',
-      run({ requests }) {
-        return requests
-          .filter(isQuestionRequest)
-          .filter(({ body }) => isBlank(body && body.metadata && body.metadata.question_source))
-          .map(({ key, body }) => `#${key} POST questions: blank metadata.question_source (${JSON.stringify(body && body.metadata && body.metadata.question_source)})`);
+      run({ events, operation, context: { options } }) {
+        const sourceOf = operation && QUESTION_SOURCE_BY_OPERATION[operation.name];
+        const expected = sourceOf && sourceOf(options);
+        const failures = [];
+        for (const { workflow, request, metadata } of events.filter(isRequestEvent)) {
+          const { payload } = request;
+          const actuals = {
+            'request payload': payload.metadata && payload.metadata.question_source,
+            'data': metadata && metadata.question_source,
+          };
+          for (const [where, actual] of Object.entries(actuals)) {
+            if (!expected || actual !== expected) {
+              failures.push(`${workflow} request: metadata.question_source in the ${where} is ${JSON.stringify(actual)}, expected ${expected ? JSON.stringify(expected) : 'no question to be asked'}`);
+            }
+          }
+        }
+        return failures;
+      },
+    },
+    {
+      // with autoQuery(), the page URL follows the question on display in
+      // the root workflow: its query, and its source unless organic
+      // (spec.md, "Question source", "Across pages")
+      name: 'url',
+      run({ context: { client, options, page } }) {
+        if (!options.autoQuery) {
+          return [];
+        }
+        const { value, metadata } = client.workflows.ask.states.data || {};
+        const question = (value && value.question) || (metadata && metadata.question);
+        if (!question) {
+          return []; // nothing asked yet: the URL is left as it is
+        }
+        const source = metadata.question_source;
+        const expected = {
+          [QUERY_PARAM]: question,
+          [SOURCE_PARAM]: source && source !== QUESTION_SOURCE.ORGANIC ? source : null,
+        };
+        const { searchParams } = new URL(page.url);
+        return Object.keys(expected)
+          .filter(param => searchParams.get(param) !== expected[param])
+          .map(param => `URL ${param}= is ${JSON.stringify(searchParams.get(param))}, expected ${JSON.stringify(expected[param])} (${page.url})`);
       },
     },
   ],
@@ -83,6 +194,7 @@ function availableOperations({ client, prng, inputs, label }) {
   // follow-up box of a follow-up section
   operations.push({
     weight: 1,
+    name: OPERATION.SUBMIT,
     run() {
       const workflow = pick(prng, workflows);
       const value = question(inputs);
@@ -96,6 +208,7 @@ function availableOperations({ client, prng, inputs, label }) {
   if (withFollowUpLinks.length) {
     operations.push({
       weight: 1,
+      name: OPERATION.FOLLOW_UP_CLICK,
       run() {
         const workflow = pick(prng, withFollowUpLinks);
         const q = pick(prng, followUpLinks(workflow));
@@ -110,6 +223,7 @@ function availableOperations({ client, prng, inputs, label }) {
   if (withFollowUps.length) {
     operations.push({
       weight: 1,
+      name: OPERATION.FOLLOW_UP_QUESTION_SELECT,
       run() {
         const workflow = pick(prng, withFollowUps);
         const value = pick(prng, followUpQuestions(workflow));
@@ -126,6 +240,7 @@ function availableOperations({ client, prng, inputs, label }) {
   if (withSuggestions.length) {
     operations.push({
       weight: 0.05,
+      name: OPERATION.QUERY_SUGGESTION_SELECT,
       run() {
         const workflow = pick(prng, withSuggestions);
         const value = pick(prng, followUpQuestions(workflow.previous));
@@ -140,6 +255,7 @@ function availableOperations({ client, prng, inputs, label }) {
   if (answered.length) {
     operations.push({
       weight: 0.5,
+      name: OPERATION.FEEDBACK,
       run() {
         const workflow = pick(prng, answered);
         const value = pick(prng, FEEDBACK_VALUES);
@@ -153,20 +269,9 @@ function availableOperations({ client, prng, inputs, label }) {
 }
 
 // helpers //
-function isQuestionRequest({ method, url }) {
-  return method === 'POST' && pathOf(url).endsWith('/ask/questions');
-}
-
-function pathOf(url) {
-  try {
-    return new URL(url).pathname;
-  } catch (_) {
-    return url.split('?')[0];
-  }
-}
-
-function isBlank(value) {
-  return typeof value !== 'string' || !value.trim();
+// a request's loading commit, among the events of a step
+function isRequestEvent({ _event, action }) {
+  return _event === 'data' && !!action && action.name === 'request';
 }
 
 // whether any question of the chain is still being answered (as the ask
@@ -204,6 +309,26 @@ function followUpLinks(workflow) {
   return [...answer.matchAll(FOLLOW_UP_LINK)]
     .map(([, href]) => new URLSearchParams(href.slice(1, href.indexOf('#'))).get('q'))
     .filter(Boolean);
+}
+
+// the URL the page is loaded at, carrying the query and its source, if any
+function pageUrl({ q, qs }) {
+  const url = new URL(PAGE_URL);
+  q && url.searchParams.set(QUERY_PARAM, q);
+  qs && url.searchParams.set(SOURCE_PARAM, qs);
+  return url;
+}
+
+// the query in the URL the page is loaded at, with or without its source
+function urlQuery({ prng, inputs }) {
+  if (prng.random() >= URL_QUERY_CHANCE) {
+    return {};
+  }
+  const q = question(inputs);
+  // the source in the URL: a mock product id, as the link of an explore
+  // workflow on that product's page gives (spec.md, "Question source",
+  // "Across pages")
+  return prng.random() < URL_SOURCE_CHANCE ? { q, qs: prng.shortId() } : { q };
 }
 
 function question(inputs) {

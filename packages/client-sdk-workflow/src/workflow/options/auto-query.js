@@ -47,7 +47,10 @@ export function updateQueryParametersInUrl({ value, metadata }) {
   }
   const { param, sourceParam } = this._autoQuery;
   const query = (value && (value.question || value.keyword)) || (metadata && (metadata.question || metadata.q));
-  const querySource = metadata && metadata.question_source;
+  // the source shows in the URL only when there is one to tell: none for
+  // an organic question, nor for a workflow asking no question (Search)
+  const questionSource = metadata && metadata.question_source;
+  const querySource = questionSource && questionSource !== QUESTION_SOURCE.ORGANIC ? questionSource : undefined;
 
   if (!query) {
     return; // at initial phase
@@ -56,15 +59,15 @@ export function updateQueryParametersInUrl({ value, metadata }) {
   const page = getPage(this, 'autoQuery()');
   const url = new URL(page.getUrl());
   const currentQuery = url.searchParams.get(param);
-  const currentQuerySource = url.searchParams.get(sourceParam) || QUESTION_SOURCE.ORGANIC;
+  const currentQuerySource = url.searchParams.get(sourceParam) || undefined;
   if (query === currentQuery && querySource === currentQuerySource) {
     return;
   }
   url.searchParams.set(param, query);
-  if (querySource === QUESTION_SOURCE.ORGANIC) {
-    url.searchParams.delete(sourceParam);
-  } else {
+  if (querySource) {
     url.searchParams.set(sourceParam, querySource);
+  } else {
+    url.searchParams.delete(sourceParam);
   }
   page.replaceUrl(url.href);
 }

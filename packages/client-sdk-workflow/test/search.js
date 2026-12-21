@@ -124,4 +124,48 @@ test('search: custom data stating has_more is taken at its word', async () => {
   assert.is(search.exhausted, true);
 });
 
+// a page standing in for the browser's, as the UI plugin provides it
+function withPage(client, href) {
+  const page = {
+    href,
+    getUrl: () => page.href,
+    replaceUrl: url => { page.href = url; },
+    navigate() {},
+  };
+  client.workflows._plugin.setPage(page);
+  return page;
+}
+
+test('search: asks no question, so carries no question source in the request, the data or the URL', async () => {
+  const { client, calls } = createClient();
+  withSearchApi(client, calls);
+  const page = withPage(client, 'https://example.com/search?q=miso&qs=_suggested_questions');
+  const search = client.workflows.search;
+
+  // the URL's source parameter is not the search's business
+  search.autoQuery();
+  await tick();
+  assert.is(search.status, STATUS.READY);
+
+  const payload = JSON.parse(calls[calls.length - 1].slice('POST search/search '.length));
+  assert.is(payload.q, 'miso');
+  assert.not.ok('qs' in payload);
+  assert.not.ok('question_source' in payload.metadata); // the paging info only
+  assert.is(search.states.data.metadata.question_source, undefined);
+  assert.is(page.href, 'https://example.com/search?q=miso');
+
+  // a later query keeps the URL free of it, a source passed in included
+  search.query({ q: 'soup', qs: '_organic' });
+  await tick();
+  assert.not.ok(calls[calls.length - 1].includes('qs'));
+  assert.not.ok(calls[calls.length - 1].includes('question_source'));
+  assert.is(page.href, 'https://example.com/search?q=soup');
+
+  // the more request likewise
+  search._more();
+  await tick();
+  assert.not.ok(calls[calls.length - 1].includes('qs'));
+  assert.not.ok(calls[calls.length - 1].includes('question_source'));
+});
+
 test.run();

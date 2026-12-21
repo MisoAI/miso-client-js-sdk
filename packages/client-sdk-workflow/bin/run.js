@@ -67,6 +67,8 @@ const failureCount = steps.reduce((sum, step) => sum + step.failures.length, 0);
 const summary = {
   seed: runner.seed,
   scenario: scenario.name,
+  options: JSON.stringify(runner.options),
+  configurations: runner.configurations.join('; ') || '(default)',
   operations: runner.operationCount,
   steps: steps.length,
   events: steps.reduce((sum, step) => sum + step.events.length, 0),

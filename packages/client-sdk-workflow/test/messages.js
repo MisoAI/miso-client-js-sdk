@@ -366,4 +366,28 @@ test('an errored record presents as erroneous, even with a partial answer', asyn
   assert.is(message.states.data.ongoing, undefined);
 });
 
+test('interactions on a posted message carry the source its question was asked with', async () => {
+  const { client, interactions } = createClient();
+  const { conversation } = client.workflows;
+
+  conversation.load('t1');
+  await tick();
+
+  // a suggested follow-up question of a message, posted through the conversation
+  conversation._getMessageWorkflow('q2')._onFollowUpQuestionSelect({ value: 'More on q2?' });
+  await tick();
+  const followUp = conversation._getMessageWorkflow(conversation.messages[conversation.messages.length - 1]);
+  followUp._views._events.emit('feedback:change', { value: 'helpful' });
+  assert.is(interactions.length, 1);
+  assert.is(interactions[0].context.custom_context.question_source, '_suggested_questions');
+
+  // a question typed in the search box is organic
+  conversation.send('Another question?');
+  await tick();
+  const typed = conversation._getMessageWorkflow(conversation.messages[conversation.messages.length - 1]);
+  typed._views._events.emit('feedback:change', { value: 'helpful' });
+  assert.is(interactions.length, 2);
+  assert.is(interactions[1].context.custom_context.question_source, '_organic');
+});
+
 test.run();

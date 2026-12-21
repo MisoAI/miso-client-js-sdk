@@ -1,4 +1,6 @@
+import WorkflowPlugin from '../plugin.js';
 import { VirtualClock } from './clock.js';
+import { VirtualPage } from './page.js';
 
 const PLUGIN_ID = 'std:testable';
 
@@ -11,6 +13,9 @@ const PLUGIN_ID = 'std:testable';
  * - `unfinishedRequests`: the number of API requests not done yet, counted
  *   by an API middleware, which wraps the whole request, from the passes to
  *   the parsed response.
+ * - `page`: a virtual browser page, provided to the workflow plugin in place
+ *   of the UI plugin's: the URL autoQuery() reads and keeps in sync, and the
+ *   navigations of useLink().
  *
  * `config()` (i.e. `use(TestablePlugin, {})` again) resets them, for a new run.
  */
@@ -22,17 +27,23 @@ export default class TestablePlugin {
 
   constructor() {
     this._clock = new VirtualClock();
+    this._page = new VirtualPage();
     this._unfinishedRequests = 0;
   }
 
   config() {
     this._clock.reset();
+    this._page.reset();
     this._unfinishedRequests = 0;
   }
 
-  install(MisoClient, { setPollingOptions, addApiMiddleware }) {
+  install(MisoClient, context) {
+    const { setPollingOptions, addApiMiddleware } = context;
     MisoClient.testable = new Testable(this);
     setPollingOptions({ timer: this._clock });
+    // make sure the workflow plugin is installed, then provide the page
+    MisoClient.plugins.use(WorkflowPlugin);
+    context.workflows.plugin.setPage(this._page);
     addApiMiddleware(async (request, next) => {
       this._unfinishedRequests++;
       try {
@@ -53,6 +64,10 @@ class Testable {
 
   get clock() {
     return this._plugin._clock;
+  }
+
+  get page() {
+    return this._plugin._page;
   }
 
   get unfinishedRequests() {

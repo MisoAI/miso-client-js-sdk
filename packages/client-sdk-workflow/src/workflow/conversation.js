@@ -669,8 +669,11 @@ class Conversation extends Workflow {
   // question id (the question chain may fork, so message order implies no
   // lineage) and its miso_id, when it carries one; the thread id — the id
   // of the thread's first question, by contract — is the root question id.
-  // The question source tells an update message (written by the
-  // answer-updates monitor) from an organic (typed) one.
+  // The question source follows the ask workflow's: the one the question
+  // was asked with, off the message's data (a live message's request, see
+  // buildMetadataFromRequest); an update message (written by the
+  // answer-updates monitor) is told by its record; a loaded message, whose
+  // record doesn't keep its source, counts as organic.
   _writeMessageInfoToInteraction(payload, { data, role }) {
     const message = data && data.value;
     if (!message) {
@@ -683,7 +686,7 @@ class Conversation extends Workflow {
           property: role === ROLE.FOLLOW_UP_QUESTIONS ? 'suggested_followup_questions' : undefined,
           root_question_id: this.threadId,
           parent_question_id: message.parent_question_id,
-          question_source: isUpdateMessage(message) ? QUESTION_SOURCE.UPDATE : QUESTION_SOURCE.ORGANIC,
+          question_source: isUpdateMessage(message) ? QUESTION_SOURCE.UPDATE : (data.metadata && data.metadata.question_source) || QUESTION_SOURCE.ORGANIC,
         }),
       },
     }));

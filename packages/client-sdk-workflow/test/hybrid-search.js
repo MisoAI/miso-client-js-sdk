@@ -127,4 +127,36 @@ test('hybrid search: the data event carries the question id, off the data layer'
   assert.is(hybridSearch.questionId, 'q1');
 });
 
+test('hybrid search: the query carries its question source, in the request and the URL', async () => {
+  const { client, calls } = createClient();
+  client.api.ask.search = async (payload) => {
+    calls.push(`POST ask/search ${JSON.stringify(payload)}`);
+    return { miso_id: 'm-query', products: [{ product_id: 'p1' }], total: 1 };
+  };
+  const page = {
+    href: 'https://example.com/search?q=miso&qs=_suggested_questions',
+    getUrl: () => page.href,
+    replaceUrl: url => { page.href = url; },
+  };
+  client.workflows._plugin.setPage(page);
+  const hybridSearch = client.workflows.hybridSearch;
+  const payloadOf = call => JSON.parse(call.slice('POST ask/search '.length));
+
+  // off the URL's source parameter
+  hybridSearch.autoQuery();
+  await tick();
+  let payload = payloadOf(calls[calls.length - 1]);
+  assert.is(payload.metadata.question_source, '_suggested_questions');
+  assert.not.ok('qs' in payload);
+  assert.is(hybridSearch.states.data.metadata.question_source, '_suggested_questions');
+  assert.is(page.href, 'https://example.com/search?q=miso&qs=_suggested_questions');
+
+  // a query giving no source is organic, which the URL leaves out
+  hybridSearch.query({ q: 'soup' });
+  await tick();
+  payload = payloadOf(calls[calls.length - 1]);
+  assert.is(payload.metadata.question_source, '_organic');
+  assert.is(page.href, 'https://example.com/search?q=soup');
+});
+
 test.run();

@@ -6,6 +6,7 @@ import ask from './scenarios/ask.js';
 export { PrngRunner } from './runner.js';
 export { default as TestablePlugin } from './testable.js';
 export { VirtualClock } from './clock.js';
+export { VirtualPage } from './page.js';
 export { diff } from './diff.js';
 export { pickWeighted } from './utils.js';
 export * from './format.js';

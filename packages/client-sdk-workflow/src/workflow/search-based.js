@@ -182,7 +182,10 @@ class SearchBasedWorkflow extends Workflow {
     return this._options.resolved.api.payload.rows;
   }
 
-  _buildPayload(payload, type, { page = 0 } = {}) {
+  // a search asks no question: the question source (`qs`, e.g. read off the
+  // URL by autoQuery()) is left out of the request, and so of the data.
+  // HybridSearch, which asks one, writes it itself
+  _buildPayload({ qs, ...payload } = {}, type, { page = 0 } = {}) {
     payload = this._writeFiltersToPayload(payload);
     payload = this._writePageInfoToPayload(payload, page);
     if (type === REQUEST_TYPE.MORE) {

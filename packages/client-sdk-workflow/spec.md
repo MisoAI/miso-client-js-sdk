@@ -163,6 +163,58 @@ Construction and every restart commit `reset` followed by `load-placeholder` (ne
 | Any History commit touching a listed thread | History `_dispatchDataToThreadWorkflows()` | `propagate` (the thread record) |
 | Rename, delete, favorite, subscribe / unsubscribe from the item | `_onView*()` → History's id-based operation | None on the item: History's own commits propagate in |
 
+# Question source
+
+Where a question comes from: `metadata.question_source` in the payload of every request that asks a question. The SDK's own values are `QUESTION_SOURCE` in `constants.js`; any other string is the integrator's (or another page's) own.
+
+| Value | Constant | Meaning |
+|---|---|---|
+| `_organic` | `ORGANIC` | Typed by the user, or asked by code giving no source |
+| `_suggested_questions` | `SUGGESTED_QUESTIONS` | A suggested question picked: a suggested follow-up question, or a query suggestion |
+| `_inline_question_link` | `INLINE_QUESTION_LINK` | An inline follow-up link clicked in an answer |
+| `_update` | `UPDATE` | A message written by the answer-updates monitor. Never sent in a request: reported in interactions only |
+
+## In the request
+
+The source travels as the `qs` argument of `query()` (Conversation: `send(question, { qs })`), and `writeQuestionSourceToPayload()` writes it into the payload, a blank one (`undefined`, `null`, `''`) becoming `_organic`. So a question request always carries a non-blank source.
+
+| Workflow | User operation | `metadata.question_source` |
+|---|---|---|
+| Ask | Page load with the query in the URL (`autoQuery()`) | The URL's source parameter (`sourceParam`, default `qs`) as it is, `_organic` when absent or empty |
+| Ask | Submit a question in the search box | `_organic` |
+| Ask | Click an inline follow-up link in the answer | `_inline_question_link` |
+| Ask | Select a suggested follow-up question | `_suggested_questions` |
+| Ask | Select a query suggestion | `_suggested_questions` |
+| Ask | `query({ q, qs })` from the integrator's code | `qs` as it is, `_organic` when blank |
+| Ask | Show the answer of an existing question (`query({ questionId })`) | None: no question is asked, the payload carries the `question_id` alone |
+| HybridSearch | Page load with the query in the URL | As Ask: the URL's source parameter, else `_organic` |
+| HybridSearch | Submit a query in the search box | `_organic` |
+| HybridSearch | Apply facets, select a sort option, load more | The source of the query they refine: the query is sent again, with `answer: false` |
+| Conversation (MessageItem) | Submit a question | `_organic` |
+| Conversation (MessageItem) | Click an inline follow-up link in a message | `_inline_question_link` |
+| Conversation (MessageItem) | Select a suggested follow-up question of a message | `_suggested_questions` |
+| Conversation (MessageItem) | `send(question, { qs })` from the integrator's code | `qs` as it is, `_organic` when blank |
+
+A held follow-up (see [Ask](#ask)) sends no request, so no source. Search, Recommendation, Explore, Autocomplete and History ask no question: their requests carry no source, and neither does their data. Search drops a `qs` it is given (`query({ q, qs })`, or the URL's source parameter on `autoQuery()`) when building the payload: nothing of it reaches the request.
+
+## Across pages
+
+- **Explore** asks nothing itself, but gives the source to the page it links to: the link of a generated related question gets `&qs=<product id>` appended to the URL of the link function, when the product id is set (`useApi({ product_id })`). The link of a question typed in the search box gets none. The Ask on the answer page reads it by `autoQuery()`.
+- **With `useLink()`** on an answer-based or search-based workflow, `query()` hands `qs` to the link function among its arguments (`fn(q, { qs })`): carrying it in the URL is up to the function.
+- **`autoQuery({ updateUrl })`** keeps the URL's source parameter in sync with the question on display, off `metadata.question_source` of the data: set to the source, and removed when it is `_organic` or the data has none. So a Search page's URL never keeps a source parameter (one it came with is removed on the first response), and a reload of an Ask or HybridSearch page asks the question again with the same source.
+
+## In the data and the interactions
+
+The request's source lands in the data's metadata (`metadata.question_source`, `buildMetadataFromRequest()`), and from there in the custom context of every interaction on the data (`context.custom_context.question_source`, `writeMetadataToInteraction()`). On top of that:
+
+| Workflow | Interaction | `custom_context.question_source` |
+|---|---|---|
+| Ask | Any, but on the query suggestions | The source of the question on display |
+| Ask | On the query suggestions (`query_suggestions` role) of a follow-up section | The source of the parent question, whose answer suggested them |
+| Conversation | Any on a message item | As Ask, the source the question was asked with, off the message item's data: so a message posted in this session (live) reports `_organic`, `_suggested_questions` or `_inline_question_link` as its request did. `_update` for a message written by the answer-updates monitor (`isUpdateMessage()`). A message loaded with its thread reports `_organic`: its record doesn't keep the source it was asked with |
+| HybridSearch | Any | The source of the query |
+| Search | Any | None |
+
 # Workflow data pipeline spec
 
 How data enters a workflow's data layer (the `data` hub field) through `updateData()`, and how it merges into the current data. The code lives in `src/workflow/base.js` (`updateData()`, `_updateData()`, `_mergeData()`), with the passes in `src/workflow/processors.js` and the identity utils in `@miso.ai/commons` (`src/objects.js`).

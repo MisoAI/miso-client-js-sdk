@@ -17,6 +17,7 @@ const stepCountElement = document.getElementById('step-count');
 const operationCountElement = document.getElementById('operation-count');
 const eventCountElement = document.getElementById('event-count');
 const requestCountElement = document.getElementById('request-count');
+const configurationsElement = document.querySelector('#configurations ul');
 const copySeedButton = document.getElementById('copy-seed');
 const lockSeedButton = document.getElementById('lock-seed');
 
@@ -25,6 +26,7 @@ const runner = new PrngRunner(MisoClient, scenario, { seed, operations });
 window.runner = runner;
 
 seedElement.textContent = runner.seed;
+configurationsElement.innerHTML = renderConfigurations(runner.configurations);
 copySeedButton.addEventListener('click', () => navigator.clipboard.writeText(`${runner.seed}`));
 if (seedInUrl) {
   lockSeedButton.style.display = 'none';
@@ -70,6 +72,14 @@ runner.on('step', step => {
 })();
 
 // render //
+// the special configurations the run's options stand for
+function renderConfigurations(configurations) {
+  if (!configurations.length) {
+    return `<li class="none">(default)</li>`;
+  }
+  return configurations.map(configuration => `<li>${escapeHtml(configuration)}</li>`).join('');
+}
+
 function renderStep({ index, phase, type, label, events, errors, pending, failures }) {
   return `
     <tr data-type="${type}" data-phase="${phase}"${failures.length ? ' data-failed' : ''}>

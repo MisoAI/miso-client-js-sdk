@@ -172,6 +172,17 @@ dependency: 'none'
 #result {
   font-weight: bold;
 }
+/* the special configurations of the run, as its options have them */
+#configurations {
+  margin-bottom: 1rem;
+  font-size: 0.8125rem;
+}
+#configurations ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-family: var(--bs-font-monospace, monospace);
+  overflow-wrap: anywhere;
+}
 </style>
 {% endraw %}
 
@@ -189,6 +200,10 @@ dependency: 'none'
       <span class="input-group-text">Events =&nbsp;<span id="event-count">0</span></span>
       <span class="input-group-text">Requests =&nbsp;<span id="request-count">0</span></span>
     </div>
+  </div>
+  <div id="configurations">
+    <strong>Configurations</strong>
+    <ul></ul>
   </div>
   <table id="steps" class="table table-bordered table-sm">
     <thead>
