@@ -4,7 +4,7 @@ import { trimObj, uuidv4, mergeShallow, mergeInteractions, API } from '@miso.ai/
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
 import { getThreadRequest, ThreadOperations, mixinThreadOperationSupport } from './thread-operations.js';
-import { ROLE, STATUS, ACTION, REQUEST_TYPE, THREAD_OPERATION, QUESTION_SOURCE, WORKFLOW_CONFIGURABLE } from '../constants.js';
+import { ROLE, STATUS, ACTION, VIEW_EVENT, REQUEST_TYPE, THREAD_OPERATION, QUESTION_SOURCE, WORKFLOW_CONFIGURABLE } from '../constants.js';
 import { mergeRolesOptions, makeConfigurable } from './options/index.js';
 import { writeThreadAsRead, writePagingToData, writeAnswerInfoToInteraction } from './processors.js';
 import { isThreadUnread, isUpdateMessage, hasPendingLiveMessage, settlePlaceholder, getUnsettledQuestionIds, mergeAnswersDataFromResponse, mergeOlderMessagesFromResponse, getThreadChanges, mergeMessages } from '../util/threads.js';
@@ -141,14 +141,14 @@ class Conversation extends Workflow {
     super._initSubscriptions(args);
     this._unsubscribes = [
       ...this._unsubscribes,
-      this._views.on(ROLE.QUERY, 'submit', event => this._onQuerySubmit(event)),
+      this._views.on(ROLE.QUERY, VIEW_EVENT.SUBMIT, event => this._onQuerySubmit(event)),
       // the messages layout's infinite scroll trigger, at the top of the
       // list: older pages load as the user scrolls up
       this._hub.on(fields.more(), () => this._more()),
-      this._views.on(ROLE.RENAME, 'submit', event => this._onViewRenameSubmit(event)),
-      this._views.on(ROLE.DELETE, 'submit', () => this._onViewDeleteSubmit()),
-      this._views.on(ROLE.SUBSCRIPTION, 'change', event => this._onViewSubscriptionChange(event)),
-      this._views.on(ROLE.FAVORITE, 'change', event => this._onViewFavoriteChange(event)),
+      this._views.on(ROLE.RENAME, VIEW_EVENT.SUBMIT, event => this._onViewRenameSubmit(event)),
+      this._views.on(ROLE.DELETE, VIEW_EVENT.SUBMIT, () => this._onViewDeleteSubmit()),
+      this._views.on(ROLE.SUBSCRIPTION, VIEW_EVENT.CHANGE, event => this._onViewSubscriptionChange(event)),
+      this._views.on(ROLE.FAVORITE, VIEW_EVENT.CHANGE, event => this._onViewFavoriteChange(event)),
       // an operation's event rides its request: the
       // data actor publishes it on the shared channel and every subscribed
       // actor — this panel's and its peer's — triggers it on its own hub

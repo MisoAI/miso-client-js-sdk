@@ -1,4 +1,4 @@
-import { LAYOUT_TYPE } from '../../constants.js';
+import { LAYOUT_TYPE, VIEW_EVENT } from '../../constants.js';
 import { escapeHtml } from '@miso.ai/commons';
 import { fields } from '@miso.ai/client-sdk-workflow';
 import TemplateBasedLayout from '../template.js';
@@ -124,7 +124,7 @@ export default class OptionListLayout extends TemplateBasedLayout {
     if (!value) {
       return;
     }
-    this._view._emit('select', { value });
+    this._view._emit(VIEW_EVENT.SELECT, { value });
   }
 
   destroy() {

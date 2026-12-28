@@ -1,5 +1,5 @@
 import { escapeHtml } from '@miso.ai/commons';
-import { LAYOUT_TYPE } from '../../constants.js';
+import { LAYOUT_TYPE, VIEW_EVENT } from '../../constants.js';
 import ButtonLayout from './button.js';
 import { getIcon } from '../../asset/svgs.js';
 
@@ -97,7 +97,7 @@ class CheckboxLayout extends ButtonLayout {
     // what the user toggles is the control's current value
     const checked = this._currentValue() === true;
     const { session } = this._view._state || {};
-    this._view._emit('change', { session, checked: !checked, domEvent: event });
+    this._view._emit(VIEW_EVENT.CHANGE, { session, checked: !checked, domEvent: event });
   }
 
 }

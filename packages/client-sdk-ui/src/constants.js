@@ -4,6 +4,7 @@ export {
   ROLE,
   isDataRole,
   isProductRole,
+  VIEW_EVENT,
   EVENT_TYPE,
   TRACKING_EVENT_TYPES,
   PERFORMANCE_EVENT_TYPES,

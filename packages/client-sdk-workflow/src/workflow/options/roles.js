@@ -17,14 +17,16 @@ function mergeRolesMembers(base = [], overrides = []) {
 
 /**
  * The data mapping of a role: how its views read the data — and, for a role
- * the user edits (e.g. the feedback buttons), how an edit writes back into
+ * the user edits (e.g. the feedback buttons, the facets), how an edit writes back into
  * it. A mapping is declared in the roles options as one of:
  *
  * - a string: a (dot-separated) path into the data value, e.g. 'thread.title'
  * - a function `(data, view) => slice`
  * - an object `{ read, write }`: `read` either of the above (the role name
- *   when absent), `write` a function `value => update`, the partial data
- *   update an edit to `value` makes (see Workflow#_writeRoleData)
+ *   when absent), `write` a function `(value, data) => update`, the partial
+ *   data update an edit to `value` makes of the current data (see
+ *   Workflow#_writeRoleData). A property of the update replaces the current
+ *   one as a whole: an edit of a part of it is merged here
  *
  * A role without a mapping reads the value's property of its name.
  *

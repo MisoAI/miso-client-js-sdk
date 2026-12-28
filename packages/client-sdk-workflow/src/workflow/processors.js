@@ -1,16 +1,31 @@
-import { trimObj, isPlainObject, mergeShallow, keepDeepIdentity, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
+import { asArray, trimObj, isNullLike, isPlainObject, mergeShallow, keepDeepIdentity, mergeApiPayloads, mergeInteractions } from '@miso.ai/commons';
 import { STATUS, ROLE, ACTION, EVENT_TYPE, REQUEST_TYPE, QUESTION_SOURCE, isPerformanceEventType, isProductRole } from '../constants.js';
 import { fields } from '../actor/index.js';
 import { getSessionContext } from '../actor/sessions.js';
 
 // role mappings //
-export function mappingSortData(_, { hub, workflowOptions = {} } = {}) {
+// the facet counts of the response, along with the user's selections
+// (`selected`: the selected values by field)
+export function mappingFacetsData({ value, filters }) {
+  const { facet_counts } = value || {};
+  if (!facet_counts) {
+    return undefined;
+  }
+  return mergeShallow(facet_counts, { selected: filters && filters.facets });
+}
+
+// an edit of the facets: the selected values of the fields it changes,
+// undefined for a field with none left
+export function writeFacetsData(facets, { filters }) {
+  return { filters: editFilters(filters, { facets }) };
+}
+
+export function mappingSortData({ filters }, { workflowOptions = {} } = {}) {
   const { sort: { options = [] } = {} } = workflowOptions.filters || {};
   if (!options.length) {
     return [];
   }
-  const { sort } = hub.states[fields.filters()] || {};
-  const selectedField = (sort && sort.field) || findDefaultSortOption(options).field;
+  const { field: selectedField } = getSortOption(filters, workflowOptions.filters);
   if (!selectedField) {
     return options;
   }
@@ -21,6 +36,20 @@ export function mappingSortData(_, { hub, workflowOptions = {} } = {}) {
       selected: option.field === selectedField,
     };
   });
+}
+
+// an edit of the sort: the option picked, or undefined to go back to the
+// default
+export function writeSortData(sort, { filters }) {
+  return { filters: editFilters(filters, { sort }) };
+}
+
+// The sort option in effect: the user's pick, kept in the data's filters, or
+// the default one, which is a matter of the workflow options and never
+// written into the data.
+export function getSortOption({ sort } = {}, filtersOptions) {
+  const { sort: { options = [] } = {} } = filtersOptions || {};
+  return sort || findDefaultSortOption(options);
 }
 
 function findDefaultSortOption(options) {
@@ -98,9 +127,11 @@ export function isAnswerPending(data) {
 // undefined, so the merge never carries them over from the current data;
 // the original data may override the status
 export function writeDataStatus(data) {
-  // a role write (e.g. the feedback) edits state beside the response, so it
-  // states no status — nor ongoing: both carry over through the merge
-  if (data && data.action && data.action.name === ACTION.WRITE) {
+  // a role write (e.g. the feedback), or a refine, edits state beside the
+  // response, so it states no status — nor ongoing: both carry over through
+  // the merge
+  const { name } = (data && data.action) || {};
+  if (name === ACTION.WRITE || name === ACTION.REFINE) {
     return data;
   }
   const status = getStatus(data);
@@ -159,28 +190,78 @@ export function writeOngoingFromFinished(data) {
   return { ...data, ongoing: true };
 }
 
-export function retainFacetCountsInData(data, currentFacetCounts) {
-  if (!currentFacetCounts) {
-    return data;
+// The filters an edit in a layout results in, stated as a whole: to the data
+// layer they are one value, replaced by the default merge. The edit carries
+// what it changes only, as a layout knows the filters as of its latest render
+// only, so the facets merge field by field, a field stated as undefined
+// cleared, while the sort option is replaced as a whole.
+export function editFilters(oldFilters, edit) {
+  const filters = { ...oldFilters, ...edit };
+  if (edit.facets) {
+    filters.facets = { ...(oldFilters && oldFilters.facets), ...edit.facets };
   }
-  const { status, value } = data;
-  switch (status) {
-    case STATUS.INITIAL:
-    case STATUS.LOADING:
-      break;
-    default:
-      return data;
+  return replaceFilters(oldFilters, filters);
+}
+
+// The new filters in the normal form, or the current ones themselves if equal,
+// so there is nothing to commit.
+export function replaceFilters(oldFilters, filters) {
+  filters = normalizeFilters(filters);
+  filters = keepDeepIdentity(oldFilters, filters);
+  filters = freezeFilters(filters);
+  return filters;
+}
+
+// The normal form leaves out what filters nothing — a field without values,
+// facets without fields — down to undefined for no filters at all, so equal
+// filters compare equal. It is a copy: the caller's objects are not kept.
+function normalizeFilters({ facets, sort }) {
+  facets = normalizeFacets(facets);
+  sort = normalizeSort(sort);
+  return facets || sort ? trimObj({ facets, sort }) : undefined;
+}
+
+function normalizeFacets(facets) {
+  const normalized = {};
+  for (const field in facets) {
+    const values = asArray(facets[field]).filter(value => !isNullLike(value));
+    if (values.length) {
+      normalized[field] = values;
+    }
   }
-  if (value && value.facet_counts) {
-    return data;
+  return Object.keys(normalized).length ? normalized : undefined;
+}
+
+// without the `selected` flag the option is presented with (mappingSortData)
+function normalizeSort(option) {
+  if (!option) {
+    return undefined;
   }
-  return {
-    ...data,
-    value: {
-      ...value,
-      facet_counts: currentFacetCounts,
-    },
-  };
+  const { selected, ...sort } = option;
+  return sort;
+}
+
+// the filters are handed out by the workflow's getter: a change made in place
+// would bypass the data layer
+function freezeFilters(filters) {
+  if (!filters) {
+    return undefined;
+  }
+  const { facets, sort } = filters;
+  for (const field in facets) {
+    Object.freeze(facets[field]);
+  }
+  Object.freeze(facets);
+  Object.freeze(sort);
+  return Object.freeze(filters);
+}
+
+// Carry the filters over into the new session of a refine, along with the
+// facet counts, so the facets stay on display while the refined results load.
+export function retainFilters(data, oldData) {
+  const { filters, value } = oldData;
+  const { facet_counts } = value || {};
+  return { ...data, ...trimObj({ filters, value: facet_counts && { facet_counts } }) };
 }
 
 export function writeMisoIdAsRootMisoId(data) {

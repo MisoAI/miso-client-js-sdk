@@ -1,4 +1,5 @@
 import { mixin, requestAnimationFrame as raf } from '@miso.ai/commons';
+import { VIEW_EVENT } from '../../constants.js';
 import { setOrRemoveAttribute, addOrRemoveClass } from '../../util/dom.js';
 
 export function makeSwipeable(prototype) {
@@ -138,7 +139,7 @@ export class SwipeableMixin {
       return;
     }
     context.displayEventIndex = index;
-    this._view._emit('display', { index });
+    this._view._emit(VIEW_EVENT.DISPLAY, { index });
   }
 
   _onClickSwipeable(event) {

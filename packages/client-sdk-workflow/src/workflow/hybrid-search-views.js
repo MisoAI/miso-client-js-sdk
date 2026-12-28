@@ -14,10 +14,6 @@ export default class HybridSearchViewsActor {
     this._containers = new Set();
   }
 
-  get filters() {
-    return this._subviews.results.filters;
-  }
-
   on(role, event, callback) {
     return this._getSubviews(role).on(role, event, callback);
   }

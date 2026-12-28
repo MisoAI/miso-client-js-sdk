@@ -2,7 +2,7 @@
 
 import UnitWorkflow from './unit.js';
 import { fields } from '../actor/index.js';
-import { ROLE, ACTION } from '../constants.js';
+import { ROLE, ACTION, VIEW_EVENT } from '../constants.js';
 import { mergeRolesOptions } from './options/index.js';
 import { enableUseLink, UseLinkMixin } from './use-link.js';
 import { makeAutocompletable } from './autocompletable.js';
@@ -50,8 +50,8 @@ class Explore extends UnitWorkflow {
     super._initSubscriptions(args);
     this._unsubscribes = [
       ...this._unsubscribes,
-      this._views.on(ROLE.RELATED_QUESTIONS, 'click', event => this._onRelatedQuestionsClick(event)),
-      this._views.on(ROLE.QUERY, 'submit', event => this._onQuerySubmit(event)),
+      this._views.on(ROLE.RELATED_QUESTIONS, VIEW_EVENT.CLICK, event => this._onRelatedQuestionsClick(event)),
+      this._views.on(ROLE.QUERY, VIEW_EVENT.SUBMIT, event => this._onQuerySubmit(event)),
       this._hub.on(fields.query(), args => this._query(args)),
     ];
   }

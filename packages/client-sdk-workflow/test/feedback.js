@@ -1,7 +1,7 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
 
-import { STATUS, ROLE, ACTION } from '../src/index.js';
+import { STATUS, ROLE, ACTION, VIEW_EVENT } from '../src/index.js';
 import { createClient, tick } from './dummy.js';
 
 /**
@@ -26,7 +26,7 @@ function mockAnswer(client, chunks) {
 const FINISHED = { question_id: 'q1', answer_stage: 'answer', answer: 'A bowl of ramen.', finished: true };
 
 function feedback(workflow, value) {
-  workflow._views._events.emit(`${ROLE.FEEDBACK}:change`, { value });
+  workflow._views._events.emit(`${ROLE.FEEDBACK}:${VIEW_EVENT.CHANGE}`, { value });
 }
 
 test('feedback: an edit writes the root-level feedback, keeping the status', async () => {
@@ -140,7 +140,7 @@ test('feedback: an edit of a stale session is dropped', async () => {
   ask.query({ q: 'What is natto?' });
   await tick(20);
 
-  ask._views._events.emit(`${ROLE.FEEDBACK}:change`, { session: stale, value: 'helpful' });
+  ask._views._events.emit(`${ROLE.FEEDBACK}:${VIEW_EVENT.CHANGE}`, { session: stale, value: 'helpful' });
   assert.is(ask.states.data.feedback, undefined);
   assert.is(interactions.filter(interaction => interaction.type === 'feedback').length, 0);
 });

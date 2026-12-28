@@ -58,7 +58,7 @@ class HybridSearch extends SearchBasedWorkflow {
   }
 
   restart({ type } = {}) {
-    super.restart();
+    super.restart({ type });
     if (!type || type === REQUEST_TYPE.QUERY) {
       this._answer.restart();
     }

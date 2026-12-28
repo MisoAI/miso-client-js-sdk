@@ -3,7 +3,7 @@
 import { defineValues, trimObj } from '@miso.ai/commons';
 import AnswerBasedWorkflow from './answer-based.js';
 import { fields } from '../actor/index.js';
-import { ROLE, STATUS } from '../constants.js';
+import { ROLE, STATUS, VIEW_EVENT } from '../constants.js';
 import { mergeRolesOptions } from './options/index.js';
 import { writeQuestionSourceToPayload, mappingFollowUpQuestionsData } from './processors.js';
 
@@ -91,8 +91,8 @@ class MessageItem extends AnswerBasedWorkflow {
     super._initSubscriptions(args);
     this._unsubscribes = [
       ...this._unsubscribes,
-      this._views.on(ROLE.ANSWER, 'follow-up-click', event => this._onFollowUpClick(event)),
-      this._views.on(ROLE.FOLLOW_UP_QUESTIONS, 'select', event => this._onFollowUpQuestionSelect(event)),
+      this._views.on(ROLE.ANSWER, VIEW_EVENT.FOLLOW_UP_CLICK, event => this._onFollowUpClick(event)),
+      this._views.on(ROLE.FOLLOW_UP_QUESTIONS, VIEW_EVENT.SELECT, event => this._onFollowUpQuestionSelect(event)),
     ];
   }
 

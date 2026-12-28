@@ -2,7 +2,6 @@ import { defineValues, delegateGetters, EventEmitter } from '@miso.ai/commons';
 import { ROLE } from '../constants.js';
 import * as fields from './fields.js';
 import ViewActor from './view.js';
-import Filters from './filters.js';
 
 export default class ViewsActor {
 
@@ -20,7 +19,6 @@ export default class ViewsActor {
     this._roles = roles;
     this._containers = new Map();
     this._components = new Map();
-    this._filters = new Filters(this);
     this._events = new EventEmitter();
 
     defineValues(this, {
@@ -33,10 +31,6 @@ export default class ViewsActor {
     ];
 
     this._syncLayouts();
-  }
-
-  get filters() {
-    return this._filters;
   }
 
   get trackers() {
@@ -190,7 +184,6 @@ export default class ViewsActor {
       unsubscribe();
     }
     this._unsubscribes = [];
-    this._filters._destroy();
   }
 
 }
@@ -199,7 +192,7 @@ class Views {
 
   constructor(actor) {
     this._actor = actor;
-    delegateGetters(this, actor, ['syncSize', 'refresh', 'trackers', 'filters']);
+    delegateGetters(this, actor, ['syncSize', 'refresh', 'trackers']);
   }
 
   get(role) {

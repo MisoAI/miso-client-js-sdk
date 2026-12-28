@@ -3,7 +3,7 @@
 import { defineValues, trimObj, mergeInteractions } from '@miso.ai/commons';
 import AnswerBasedWorkflow from './answer-based.js';
 import { fields } from '../actor/index.js';
-import { ROLE, QUESTION_SOURCE } from '../constants.js';
+import { ROLE, QUESTION_SOURCE, VIEW_EVENT } from '../constants.js';
 import { mergeRolesOptions } from './options/index.js';
 import { writeQuestionSourceToPayload, mappingSuggestionsData, mappingFollowUpQuestionsData, isAnswerPending } from './processors.js';
 import { makeAutocompletable } from './autocompletable.js';
@@ -50,9 +50,9 @@ class Ask extends AnswerBasedWorkflow {
     super._initSubscriptions(args);
     this._unsubscribes = [
       ...this._unsubscribes,
-      this._views.on(ROLE.ANSWER, 'follow-up-click', event => this._onFollowUpClick(event)),
-      this._views.on(ROLE.FOLLOW_UP_QUESTIONS, 'select', event => this._onFollowUpQuestionSelect(event)),
-      this._views.on(ROLE.QUERY_SUGGESTIONS, 'select', event => this._onQuerySuggestionSelect(event)),
+      this._views.on(ROLE.ANSWER, VIEW_EVENT.FOLLOW_UP_CLICK, event => this._onFollowUpClick(event)),
+      this._views.on(ROLE.FOLLOW_UP_QUESTIONS, VIEW_EVENT.SELECT, event => this._onFollowUpQuestionSelect(event)),
+      this._views.on(ROLE.QUERY_SUGGESTIONS, VIEW_EVENT.SELECT, event => this._onQuerySuggestionSelect(event)),
     ];
   }
 

@@ -3,7 +3,7 @@
 import { asArray, mergeShallow, keepIdentity } from '@miso.ai/commons';
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
-import { ROLE, STATUS, ACTION, REQUEST_TYPE, THREAD_OPERATION, THREAD_GROUP, WORKFLOW_CONFIGURABLE } from '../constants.js';
+import { ROLE, STATUS, ACTION, REQUEST_TYPE, THREAD_OPERATION, THREAD_GROUP, WORKFLOW_CONFIGURABLE, VIEW_EVENT } from '../constants.js';
 import { mergeRolesOptions, makeConfigurable } from './options/index.js';
 import { mixinThreadOperations, ThreadOperations } from './thread-operations.js';
 import {
@@ -106,10 +106,8 @@ class History extends Workflow {
     super._initSubscriptions(args);
     this._unsubscribes = [
       ...this._unsubscribes,
-      this._views.on(ROLE.THREADS, 'select', event => this._onViewThreadsSelect(event)),
-      this._views.on(ROLE.THREADS, 'rename', event => this._onViewThreadsRename(event)),
-      this._views.on(ROLE.THREADS, 'delete', event => this._onViewThreadsDelete(event)),
-      this._views.on(ROLE.NEW_THREAD, 'submit', () => this._onViewNewThreadSubmit()),
+      this._views.on(ROLE.THREADS, VIEW_EVENT.SELECT, event => this._onViewThreadsSelect(event)),
+      this._views.on(ROLE.NEW_THREAD, VIEW_EVENT.SUBMIT, () => this._onViewNewThreadSubmit()),
       // the threads layout's infinite scroll trigger, as in the
       // search-based workflows' more flow — carrying the thread group the
       // triggering list presents
@@ -336,20 +334,10 @@ class History extends Workflow {
   }
 
   _onViewThreadsSelect({ value: thread }) {
-    const threadId = thread && thread.thread_id;
-    threadId && this.select(threadId);
-  }
-
-  _onViewThreadsRename({ value: thread, title }) {
-    const threadId = thread && thread.thread_id;
-    threadId && title && this.rename(threadId, title);
-  }
-
-  _onViewThreadsDelete({ value: thread }) {
     // a placeholder item has no thread id, so a thread being created never
     // reaches the API from here
     const threadId = thread && thread.thread_id;
-    threadId && this.delete(threadId);
+    threadId && this.select(threadId);
   }
 
   // data //

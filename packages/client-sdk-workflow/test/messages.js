@@ -1,7 +1,7 @@
 import { test } from 'uvu';
 import * as assert from 'uvu/assert';
 
-import { STATUS } from '../src/index.js';
+import { STATUS, ROLE, VIEW_EVENT } from '../src/index.js';
 import { createClient, tick } from './dummy.js';
 
 /**
@@ -90,7 +90,7 @@ test('message feedback goes out with the question lineage', async () => {
   const message = conversation._getMessageWorkflow('q2');
 
   // the feedback layout emits the requested value as a change view event
-  message._views._events.emit('feedback:change', { value: 'helpful' });
+  message._views._events.emit(`${ROLE.FEEDBACK}:${VIEW_EVENT.CHANGE}`, { value: 'helpful' });
   assert.is(message.states.data.feedback, 'helpful');
 
   assert.is(interactions.length, 1);
@@ -377,7 +377,7 @@ test('interactions on a posted message carry the source its question was asked w
   conversation._getMessageWorkflow('q2')._onFollowUpQuestionSelect({ value: 'More on q2?' });
   await tick();
   const followUp = conversation._getMessageWorkflow(conversation.messages[conversation.messages.length - 1]);
-  followUp._views._events.emit('feedback:change', { value: 'helpful' });
+  followUp._views._events.emit(`${ROLE.FEEDBACK}:${VIEW_EVENT.CHANGE}`, { value: 'helpful' });
   assert.is(interactions.length, 1);
   assert.is(interactions[0].context.custom_context.question_source, '_suggested_questions');
 
@@ -385,7 +385,7 @@ test('interactions on a posted message carry the source its question was asked w
   conversation.send('Another question?');
   await tick();
   const typed = conversation._getMessageWorkflow(conversation.messages[conversation.messages.length - 1]);
-  typed._views._events.emit('feedback:change', { value: 'helpful' });
+  typed._views._events.emit(`${ROLE.FEEDBACK}:${VIEW_EVENT.CHANGE}`, { value: 'helpful' });
   assert.is(interactions.length, 2);
   assert.is(interactions[1].context.custom_context.question_source, '_organic');
 });

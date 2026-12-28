@@ -4,7 +4,7 @@ import { Component, isNullLike, trimObj, mergeShallow, mergeInteractions } from 
 import { Hub, SessionMaker, DataActor, ViewsActor, InteractionsActor, TrackersActor, proxyTrackers, fields } from '../actor/index.js';
 import { getSessionContext } from '../actor/sessions.js';
 import * as sources from '../source.js';
-import { STATUS, ROLE, ACTION } from '../constants.js';
+import { STATUS, ROLE, ACTION, VIEW_EVENT } from '../constants.js';
 import { WorkflowOptions, mergeApiOptions, makeConfigurable, getRoleMapping } from './options/index.js';
 import {
   getRevision,
@@ -113,7 +113,7 @@ class Workflow extends Component {
     // requested value as a change view event, and it goes down the data path
     for (const role of roles.members || []) {
       if (getRoleMapping(roles, role).write) {
-        this._unsubscribes.push(this._views.on(role, 'change', event => this._writeRoleData(role, event)));
+        this._unsubscribes.push(this._views.on(role, VIEW_EVENT.CHANGE, event => this._writeRoleData(role, event)));
       }
     }
   }
@@ -197,7 +197,9 @@ class Workflow extends Component {
    *
    * @returns {this}
    */
-  restart() {
+  restart({ type } = {}) {
+    // type: the type of the request the session starts for, if known (see
+    // SearchBasedWorkflow), told by the reset action
     this._emitInterruptEventIfNecessary();
     this._sessions.restart();
     // the session-reset commit clears the previous session's data, ordered
@@ -206,7 +208,7 @@ class Workflow extends Component {
     // hub dispatch (e.g. a thread-deleted event resetting the panel), where
     // a subscription to the session field would have its dispatch queued
     // past those commits
-    this.updateData({ session: this.session, action: { name: ACTION.RESET } });
+    this.updateData({ session: this.session, action: trimObj({ name: ACTION.RESET, type }) });
     return this;
   }
 
@@ -374,15 +376,17 @@ class Workflow extends Component {
   }
 
   // Write an edit of a writable role into the data layer: the role
-  // mapping's write turns the value into a partial data update, which goes
+  // mapping's write turns the value, given the current data, into a partial
+  // data update, its properties stated as a whole, which goes
   // through updateData() as a write action ({ name: 'write', role, value }),
   // so it rides the data event like any other data — a role write states no
   // status, leaving it as it is (writeDataStatus). An edit in a stale
   // session is dropped by the session guard.
   _writeRoleData(role, { session = this.session, value } = {}) {
     const { write } = getRoleMapping(this._roles, role);
+    const data = this._hub.states[fields.data()];
     const action = { name: ACTION.WRITE, role, value };
-    this.updateData({ ...write(value), session, action });
+    this.updateData({ ...write(value, data), session, action });
   }
 
   // Take the input off the processed data: what the data comes in for —

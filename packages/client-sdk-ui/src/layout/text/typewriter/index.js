@@ -1,5 +1,5 @@
 import { trimObj, defineValues, Resolution, pacer } from '@miso.ai/commons';
-import { STATUS, LAYOUT_TYPE } from '../../../constants.js';
+import { STATUS, LAYOUT_TYPE, VIEW_EVENT } from '../../../constants.js';
 import { dumpElementAttributes } from '../../../util/dom.js';
 import ProgressiveLayout from '../../progressive.js';
 import PlaintextRenderer from './plaintext.js';
@@ -176,7 +176,7 @@ export default class TypewriterLayout extends ProgressiveLayout {
     if (citationLinkElement) {
       const index = parseInt(citationLinkElement.dataset.index);
       if (!Number.isNaN(index)) {
-        this._view._emit('citation-click', { event, index });
+        this._view._emit(VIEW_EVENT.CITATION_CLICK, { event, index });
       }
       return;
     }
@@ -187,7 +187,7 @@ export default class TypewriterLayout extends ProgressiveLayout {
       let { q } = followUpLinkElement.dataset;
       q = q ? q.trim() : undefined;
       if (q) {
-        this._view._emit('follow-up-click', { event, q });
+        this._view._emit(VIEW_EVENT.FOLLOW_UP_CLICK, { event, q });
       }
       return;
     }
@@ -199,7 +199,7 @@ export default class TypewriterLayout extends ProgressiveLayout {
         // TODO: classList, attributes
         const { href, innerText, className } = anchorElement;
         if (href) {
-          this._view._emit('link-click', trimObj({
+          this._view._emit(VIEW_EVENT.LINK_CLICK, trimObj({
             event,
             url: href,
             text: innerText ? innerText.trim() : '',

@@ -3,8 +3,8 @@
 import { asArray, trimObj, mergeShallow, mergeInteractions } from '@miso.ai/commons';
 import Workflow from './base.js';
 import { fields } from '../actor/index.js';
-import { STATUS, ROLE, WORKFLOW_CONFIGURABLE, REQUEST_TYPE } from '../constants.js';
-import { mappingSortData, writeKeywordsToData, retainFacetCountsInData, writeHasMoreToValue, writePagingToData, writePagingFailedToData, writeMisoIdAsRootMisoId, concatItemsFromMoreResponse } from './processors.js';
+import { STATUS, ROLE, ACTION, WORKFLOW_CONFIGURABLE, REQUEST_TYPE, VIEW_EVENT } from '../constants.js';
+import { mappingFacetsData, writeFacetsData, mappingSortData, writeSortData, getSortOption, replaceFilters, retainFilters, writeKeywordsToData, writeHasMoreToValue, writePagingToData, writePagingFailedToData, writeMisoIdAsRootMisoId, concatItemsFromMoreResponse } from './processors.js';
 import { mergeRolesOptions, autoQuery as autoQueryFn, updateQueryParametersInUrl, makeConfigurable } from './options/index.js';
 import { enableUseLink } from './use-link.js';
 
@@ -17,12 +17,24 @@ const ROLES_OPTIONS = mergeRolesOptions(Workflow.ROLES_OPTIONS, {
   main: ROLE.PRODUCTS,
   members: [ROLE.QUERY, ROLE.PRODUCTS, ROLE.KEYWORDS, ROLE.TOTAL, ROLE.FACETS, ROLE.SORT, ROLE.MORE],
   mappings: {
-    [ROLE.FACETS]: 'facet_counts',
-    [ROLE.SORT]: mappingSortData,
+    // the user's filters are root-level state beside the response
+    // (data.filters: { facets, sort }), an edit of which refines the results
+    [ROLE.FACETS]: {
+      read: mappingFacetsData,
+      write: writeFacetsData,
+    },
+    [ROLE.SORT]: {
+      read: mappingSortData,
+      write: writeSortData,
+    },
     // the paging state lives at the data's root, outside the value
     [ROLE.MORE]: data => data.paging,
   },
 });
+
+const FILTER_ROLES = Object.freeze([ROLE.FACETS, ROLE.SORT]);
+
+const NO_FILTERS = Object.freeze({});
 
 /**
  * The base class of workflows that search for products or results, such as
@@ -40,10 +52,8 @@ class SearchBasedWorkflow extends Workflow {
     this._unsubscribes = [
       ...this._unsubscribes,
       this._hub.on(fields.query(), args => this._query(args)),
-      this._hub.on(fields.filters(), () => this._refine()),
       this._hub.on(fields.more(), () => this._more()),
-      this._views.on(ROLE.QUERY, 'submit', event => this._onQuerySubmit(event)),
-      this._views.on(ROLE.SORT, 'select', event => this._handleSortSelect(event)),
+      this._views.on(ROLE.QUERY, VIEW_EVENT.SUBMIT, event => this._onQuerySubmit(event)),
     ];
   }
 
@@ -73,6 +83,21 @@ class SearchBasedWorkflow extends Workflow {
   get page() {
     const data = this._hub.states[fields.data()];
     return (data && data.paging && data.paging.page) || 0;
+  }
+
+  /**
+   * The filters on the current results: `facets`, the selected values by
+   * facet field, and `sort`, the sort option picked. Each is absent when there
+   * is none, so the object is empty without any filter; the default sort
+   * option is left out. A new query starts without filters.
+   *
+   * It is read-only: call `refine()` to change the filters.
+   *
+   * @type {Object}
+   */
+  get filters() {
+    const data = this._hub.states[fields.data()];
+    return (data && data.filters) || NO_FILTERS;
   }
 
   // query //
@@ -106,8 +131,6 @@ class SearchBasedWorkflow extends Workflow {
       throw new Error(`q is required in query() call`);
     }
     if (!this._linkFn) {
-      // reset filters view
-      this._views.filters.reset({ silent: true });
       // start the new session here, ahead of the query dispatch: the hub
       // queues reentrant emissions, so a restart inside _query() would land
       // its session-reset data commit after the request's loading commit
@@ -130,15 +153,57 @@ class SearchBasedWorkflow extends Workflow {
     this._request({ payload, type });
   }
 
+  /**
+   * Load the results of the current query again with the given filters.
+   * Whichever of `facets` and `sort` is given replaces the current one as a
+   * whole, and the other is kept. If this changes nothing, the results are not
+   * loaded again.
+   *
+   * @param {Object} filters - The filters to change.
+   * @param {Object} [filters.facets] - The values to select by facet field,
+   *   replacing those of all the fields. `undefined` clears them.
+   * @param {Object} [filters.sort] - The sort option. `undefined` goes back to
+   *   the default option.
+   * @throws {Error} If `filters` is missing, there is no query yet, or the
+   *   query is still loading.
+   * @example
+   * // change the sort option, and keep the facets
+   * workflow.refine({ sort: { field: 'published_at' } });
+   * // change one facet field, and keep the others
+   * workflow.refine({ facets: { ...workflow.filters.facets, brand: ['Miso'] } });
+   * // clear all the filters
+   * workflow.refine({ facets: undefined, sort: undefined });
+   */
+  refine(filters) {
+    if (!filters) {
+      throw new Error(`filters is required in refine() call.`);
+    }
+    if (!this._getQuery()) {
+      throw new Error(`Can not call refine() before a query is made.`);
+    }
+    if (this._isQueryPending()) {
+      throw new Error(`Can not call refine() while the query is loading.`);
+    }
+    // the results are queried again once the filters are committed (see
+    // _refineIfFiltersEdited)
+    const action = { name: ACTION.REFINE, value: filters };
+    const { filters: oldFilters, session } = this;
+    filters = replaceFilters(oldFilters, { ...oldFilters, ...filters });
+    this.updateData({ filters, session, action });
+  }
+
+  // A refine starts a new session, dropping the response of a query still
+  // loading, which is not made up for: a refine asks for no answer, so the
+  // hybrid search would never get one. Refining a refine is fine
+  _isQueryPending() {
+    return this._isPending(request => request.type === REQUEST_TYPE.QUERY);
+  }
+
+  // query again with the filters just edited (see _postUpdateData)
   _refine() {
     const type = REQUEST_TYPE.REFINE;
 
-    // remember current facet_counts
-    const { facet_counts } = this._hub.states[fields.data()].value || {};
-    this._currentFacetCounts = facet_counts;
-
-    // TODO: wrong event order
-    // start a new session
+    // start a new session, which takes the filters over (see _mergeData)
     this.restart({ type });
 
     // payload
@@ -195,13 +260,19 @@ class SearchBasedWorkflow extends Workflow {
   }
 
   _writeFiltersToPayload(payload) {
-    const filters = this._hub.states[fields.filters()];
-    const { facets, sort } = filters || {};
+    const { facets, sort } = this._getEffectiveFilters();
     return trimObj({
       ...payload,
       facet_filters: this._buildFacetFilters(facets),
       order_by: this._buildOrderBy(sort),
     });
+  }
+
+  // the filters with the default sort option, if none is picked
+  _getEffectiveFilters() {
+    const { filters } = this;
+    const { facets } = filters;
+    return { facets, sort: getSortOption(filters, this._options.resolved.filters) };
   }
 
   _buildFacetFilters(facets) {
@@ -263,7 +334,6 @@ class SearchBasedWorkflow extends Workflow {
   _defaultProcessData(data, oldData) {
     data = super._defaultProcessData(data, oldData);
     data = writeKeywordsToData(data);
-    data = retainFacetCountsInData(data, this._currentFacetCounts);
     data = writeHasMoreToValue(data, { role: this._roles.main });
     return data;
   }
@@ -272,13 +342,51 @@ class SearchBasedWorkflow extends Workflow {
     super._postUpdateData(input, data, oldData);
     // update URL if autoQuery.updateUrl is not false
     updateQueryParametersInUrl.call(this, data);
+    this._refineIfFiltersEdited(input);
+  }
+
+  // the user can not refine when the integrator can not (see refine()): the
+  // layouts are to disable themselves, and an edit coming in nonetheless is
+  // ignored
+  _writeRoleData(role, event) {
+    if (FILTER_ROLES.includes(role) && (!this._getQuery() || this._isQueryPending())) {
+      return;
+    }
+    super._writeRoleData(role, event);
+  }
+
+  // An edit of the filters, once committed, refines the results. Data stating
+  // the filters otherwise (e.g. carried over into a new session) is not an
+  // edit, and an edit changing nothing is not committed in the first place.
+  _refineIfFiltersEdited({ action }) {
+    const { name, role } = action || {};
+    const edited = name === ACTION.REFINE || (name === ACTION.WRITE && FILTER_ROLES.includes(role));
+    if (!edited) {
+      return;
+    }
+    const { facets, sort } = this._getEffectiveFilters();
+    this._refine();
+    // the workflow's filters event, in its legacy shape, for backward
+    // compatibility: past the refine, so a listener may start a new query
+    this._hub.trigger(fields.filters(), trimObj({ facets: trimObj({ ...facets }), sort }));
   }
 
   _mergeData(input, data, oldData) {
     data = super._mergeData(input, data, oldData);
+    data = this._retainFiltersOnRefine(input, data, oldData);
     data = this._mergeResponseData(input, data, oldData);
     data = writePagingToData(data, { capped: this._isPageLimitReached(data) });
     return data;
+  }
+
+  // the filters leave the default merge in one case: the new session of a
+  // refine takes them over
+  _retainFiltersOnRefine({ action }, data, oldData) {
+    const { name, type } = action || {};
+    if (name !== ACTION.RESET || type !== REQUEST_TYPE.REFINE) {
+      return data;
+    }
+    return retainFilters(data, oldData);
   }
 
   _mergeResponseData({ request }, data, oldData) {
@@ -322,15 +430,6 @@ class SearchBasedWorkflow extends Workflow {
     const { pageLimit } = this._options.resolved.pagination || {};
     const page = (data.paging && data.paging.page) || 0;
     return pageLimit !== undefined && page >= pageLimit - 1;
-  }
-
-  // view actions //
-  _handleSortSelect({ value } = {}) {
-    if (!value) {
-      return;
-    }
-    this._views.filters.update({ sort: value });
-    this._views.filters.apply();
   }
 
   // interactions //

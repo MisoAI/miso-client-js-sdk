@@ -6,6 +6,9 @@ export function completions() {
   return 'completions';
 }
 
+// a change of the filters (trigger-only, not persisted): the filters
+// themselves live in the data layer (data.filters); this is a side effect of
+// their change, kept for backward compatibility of the workflow's filters event
 export function filters() {
   return 'filters';
 }

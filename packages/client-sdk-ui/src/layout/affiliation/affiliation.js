@@ -1,5 +1,5 @@
 import { CarouselItemViewabilityObserver, requestAnimationFrame as raf } from '@miso.ai/commons';
-import { STATUS, LAYOUT_TYPE } from '../../constants.js';
+import { STATUS, LAYOUT_TYPE, VIEW_EVENT } from '../../constants.js';
 import CollectionLayout from '../list/collection.js';
 import { affiliation, helpers } from '../templates.js';
 import { TRIANGLE } from '../../asset/svgs.js';
@@ -270,7 +270,7 @@ export default class AffiliationLayout extends CollectionLayout {
     this._displayedIndex = index;
     listElement.style.left = `${-index * 100}%`;
     this._viewable.display(index);
-    this._view._emit('display', { index });
+    this._view._emit(VIEW_EVENT.DISPLAY, { index });
   }
 
   _onViewable(index) {

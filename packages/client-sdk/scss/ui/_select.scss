@@ -29,6 +29,12 @@
     border-radius: var(--miso-select-border-radius);
     cursor: pointer;
 
+    // disabled until the data is loaded
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
     &::after {
       content: '';
       display: block;

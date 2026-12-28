@@ -3,7 +3,7 @@
 import Workflow from './base.js';
 import { fields, FeedbackActor } from '../actor/index.js';
 import { getSessionContext } from '../actor/sessions.js';
-import { ROLE, STATUS } from '../constants.js';
+import { ROLE, STATUS, VIEW_EVENT } from '../constants.js';
 import { processAffiliationData } from './affiliations.js';
 import { mergeRolesOptions, autoQuery as autoQueryFn, updateQueryParametersInUrl, DEFAULT_AUTO_QUERY_PARAM } from './options/index.js';
 import { mappingAnswerData, mappingReasoningData, writeStatusFromAnswerStage, writeOngoingFromFinished, writeAnswerInfoToInteraction, buildMetadataFromQuestion } from './processors.js';
@@ -53,9 +53,9 @@ class AnswerBasedWorkflow extends Workflow {
     this._unsubscribes = [
       ...this._unsubscribes,
       this._hub.on(fields.query(), args => this._query(args)),
-      this._views.on(ROLE.QUERY, 'submit', event => this._onQuerySubmit(event)),
-      this._views.on(ROLE.ANSWER, 'citation-click', event => this._onAnswerCitationClick(event)),
-      this._views.on(ROLE.ANSWER, 'link-click', event => this._onAnswerLinkClick(event)),
+      this._views.on(ROLE.QUERY, VIEW_EVENT.SUBMIT, event => this._onQuerySubmit(event)),
+      this._views.on(ROLE.ANSWER, VIEW_EVENT.CITATION_CLICK, event => this._onAnswerCitationClick(event)),
+      this._views.on(ROLE.ANSWER, VIEW_EVENT.LINK_CLICK, event => this._onAnswerLinkClick(event)),
     ];
   }
 

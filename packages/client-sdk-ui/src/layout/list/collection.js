@@ -1,4 +1,4 @@
-import { STATUS } from '../../constants.js';
+import { STATUS, VIEW_EVENT } from '../../constants.js';
 import TemplateBasedLayout from '../template.js';
 import { makeTrackable } from '../mixin/trackable.js';
 import { makeTriggerable } from '../mixin/triggerable.js';
@@ -217,7 +217,7 @@ export default class CollectionLayout extends TemplateBasedLayout {
   _emitClickEvent(event, binding) {
     const { session } = this._view._state;
     const { value, element } = binding;
-    this._view._emit('click', { session, value, element, domEvent: event });
+    this._view._emit(VIEW_EVENT.CLICK, { session, value, element, domEvent: event });
   }
 
   destroy() {

@@ -89,6 +89,8 @@ export const ACTION = Object.freeze({
   RESPONSE: 'response',
   // an edit of a writable role (see Workflow#_writeRoleData)
   WRITE: 'write',
+  // the filters given by the integrator (see SearchBasedWorkflow#refine)
+  REFINE: 'refine',
   // state dispatched into a subworkflow by its superworkflow: a record into
   // an item subworkflow, the search's into the hybrid search answer section
   PROPAGATE: 'propagate',
@@ -107,6 +109,28 @@ export const ACTION = Object.freeze({
   NEW_THREAD: 'new-thread',
   RESOLVE_THREAD: 'resolve-thread',
   TOUCH_THREAD: 'touch-thread',
+});
+
+// the names of the view events: what goes on in a view, mostly emitted by its
+// layout for the workflow to act on, as opposed to the tracking events
+// (EVENT_TYPE)
+export const VIEW_EVENT = Object.freeze({
+  // an edit of the role's value, carrying the requested one (see
+  // Workflow#_writeRoleData)
+  CHANGE: 'change',
+  // a search box or a button submitted
+  SUBMIT: 'submit',
+  // an item of a list picked
+  SELECT: 'select',
+  CLICK: 'click',
+  // clicks in the answer content
+  CITATION_CLICK: 'citation-click',
+  LINK_CLICK: 'link-click',
+  FOLLOW_UP_CLICK: 'follow-up-click',
+  // the item on display changed, in a carousel-like layout
+  DISPLAY: 'display',
+  // the element of the view changed, emitted by the view itself
+  ELEMENT: 'element',
 });
 
 export const EVENT_TYPE = Object.freeze({

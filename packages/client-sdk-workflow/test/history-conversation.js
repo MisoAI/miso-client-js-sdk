@@ -296,19 +296,6 @@ test('rename: patches both panels, keeping merged messages', async () => {
   assert.equal(conversation.messages, answersOf(['q1', 'q2'])); // not reset by the patch
 });
 
-test('rename view event: renames the thread', async () => {
-  const { client, calls } = createClient();
-  const { history } = client.workflows;
-
-  history.start();
-  await tick();
-  history._onViewThreadsRename({ value: history.get('t1'), title: 'Renamed' });
-  await tick();
-
-  assert.ok(calls.includes('PUT threads/t1 {"title":"Renamed"}'));
-  assert.is(history.get('t1').title, 'Renamed');
-});
-
 test('subscribe/unsubscribe: patches the record and calls the api', async () => {
   const { client, calls } = createClient();
   const { history } = client.workflows;
@@ -992,10 +979,10 @@ test('a placeholder item is not addressed as a thread', async () => {
   const placeholder = history.threads[0];
   const apiCallsBefore = calls.length;
 
-  // the view actions read the thread id, which a placeholder has none of, so
-  // none reaches the API
-  history._onViewThreadsDelete({ value: placeholder });
-  history._onViewThreadsRename({ value: placeholder, title: 'Renamed' });
+  // the operations ignore the placeholder id, and the select view action reads
+  // the thread id, which a placeholder has none of, so none reaches the API
+  history.delete(placeholder.placeholder_id);
+  history.rename(placeholder.placeholder_id, 'Renamed');
   history._onViewThreadsSelect({ value: placeholder });
   assert.equal(calls.slice(apiCallsBefore), []);
 

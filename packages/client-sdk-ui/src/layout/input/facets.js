@@ -1,6 +1,5 @@
-import { LAYOUT_TYPE } from '../../constants.js';
+import { LAYOUT_TYPE, VIEW_EVENT } from '../../constants.js';
 import { escapeHtml } from '@miso.ai/commons';
-import { fields } from '@miso.ai/client-sdk-workflow';
 import TemplateBasedLayout from '../template.js';
 import Bindings from '../../util/bindings.js';
 
@@ -87,6 +86,15 @@ function getSelectedValues(facets) {
   return selections;
 }
 
+/**
+ * The facets to filter the results by: a value to pick per field, or none, as
+ * clicking the selected one unselects it. The layout renders from the role's
+ * mapped data value alone: the facet counts, along with the `selected` values
+ * by field. A click emits a `change` view event carrying the requested values
+ * of the field (`{ value: { [field]: values } }`, undefined values to unselect)
+ * and nothing else: the workflow writes it into the data layer (a writable
+ * role mapping) and the new selection arrives back down the data path.
+ */
 export default class FacetsLayout extends TemplateBasedLayout {
 
   static get type() {
@@ -111,42 +119,35 @@ export default class FacetsLayout extends TemplateBasedLayout {
   }
 
   initialize(view) {
-    const { proxyElement, filters } = view;
+    const { proxyElement } = view;
     this._unsubscribes = [
       ...this._unsubscribes,
       proxyElement.on('click', (e) => this._handleClick(e)),
-      filters.on('update', (e) => this._updateSelections(e)),
-      filters.on('reset', () => this._syncSelections()),
     ];
   }
 
+  // keep the DOM when only the selection changes, which syncs apart
   _render(element, data, controls) {
+    const { state, rendered } = data;
+    if (rendered && rendered.html === state.html) {
+      return;
+    }
     super._render(element, data, controls);
   }
 
   _afterRender(element, state) {
     this._syncBindings(element, state);
-    this._syncSelections();
+    this._syncSelections(state);
   }
 
   _unrender() {
     this._clearBindings();
   }
 
-  _syncSelections() {
-    const selectedValues = getSelectedValues(this._view.hub.states[fields.filters()].facets);
+  _syncSelections({ value: { selected } = {} }) {
+    const selectedValues = getSelectedValues(selected);
     for (const { value: { field, value }, element } of this._bindings.entries) {
       this._setSelected(element, selectedValues[field] && selectedValues[field].has(value));
-    }
-  }
-
-  _updateSelections({ updates }) {
-    const selectedValues = getSelectedValues(updates.facets);
-    for (const { value: { field, value }, element } of this._bindings.entries) {
-      if (!selectedValues[field]) {
-        continue;
-      }
-      this._setSelected(element, selectedValues[field].has(value));
     }
   }
 
@@ -231,8 +232,17 @@ export default class FacetsLayout extends TemplateBasedLayout {
       return;
     }
     const { field, value } = option;
-    this._view.filters.facets.toggle(field, value);
-    this._view.filters.apply(); // TODO: support autoApply = false
+    // clicking the selected value unselects it
+    const values = this._isSelected(field, value) ? undefined : [value];
+    const { session } = this._view._state || {};
+    this._view._emit(VIEW_EVENT.CHANGE, { session, value: { [field]: values }, domEvent: event });
+  }
+
+  // off the role's mapped data value, as of the latest render
+  _isSelected(field, value) {
+    const state = this._element && this._rendered.get(this._element);
+    const { selected } = (state && state.value) || {};
+    return !!(selected && selected[field] && selected[field].includes(value));
   }
 
   destroy() {

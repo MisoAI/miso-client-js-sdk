@@ -1,5 +1,5 @@
 import { trimObj, defineValues, delegateGetters, EventEmitter } from '@miso.ai/commons';
-import { STATUS, ROLE, isDataRole } from '../constants.js';
+import { STATUS, ROLE, isDataRole, VIEW_EVENT } from '../constants.js';
 import * as fields from './fields.js';
 import ProxyElement from '../util/proxy.js';
 import { getRoleMapping } from '../workflow/options/roles.js';
@@ -53,7 +53,7 @@ export default class ViewActor {
     }
     this._element = element;
     this._proxyElement && this._proxyElement.sync();
-    this._events.emit('element', element);
+    this._events.emit(VIEW_EVENT.ELEMENT, element);
     this.refresh({ force: true });
   }
 
@@ -110,10 +110,6 @@ export default class ViewActor {
 
   get trackerOptions() {
     return this._views._getTrackerOptions(this.role);
-  }
-
-  get filters() {
-    return this._views.filters;
   }
 
   async refresh({ force = false, data } = {}) {

@@ -1,5 +1,5 @@
 import { isThreadUnread, getViewThreadGroup, fields } from '@miso.ai/client-sdk-workflow';
-import { STATUS, LAYOUT_TYPE, ROLE } from '../../constants.js';
+import { STATUS, LAYOUT_TYPE, ROLE, VIEW_EVENT } from '../../constants.js';
 import CollectionLayout from './collection.js';
 import { listError, isSessionExpired, SESSION_EXPIRED_MESSAGE } from '../templates.js';
 import { setOrRemoveAttribute } from '../../util/dom.js';
@@ -193,7 +193,7 @@ class ThreadsLayout extends CollectionLayout {
     }
     const { session } = this._view._state;
     const { value } = binding;
-    this._view._emit('select', { session, value, element: binding.element, domEvent: event });
+    this._view._emit(VIEW_EVENT.SELECT, { session, value, element: binding.element, domEvent: event });
   }
 
 }

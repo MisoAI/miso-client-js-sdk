@@ -1,4 +1,5 @@
 import { findInAncestors } from '@miso.ai/commons';
+import { VIEW_EVENT } from '../../constants.js';
 import TemplateBasedLayout from '../template.js';
 import { requiresImplementation } from '../templates.js';
 
@@ -95,7 +96,7 @@ export default class RadioLayout extends TemplateBasedLayout {
     // clicking the selected option unselects it
     const requested = value === this._currentValue() ? undefined : value;
     const { session } = this._view._state || {};
-    this._view._emit('change', { session, value: requested, domEvent: event });
+    this._view._emit(VIEW_EVENT.CHANGE, { session, value: requested, domEvent: event });
   }
 
   // the role's mapped data value, as of the latest render

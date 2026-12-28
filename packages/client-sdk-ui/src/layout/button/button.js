@@ -1,5 +1,5 @@
 import { escapeHtml } from '@miso.ai/commons';
-import { LAYOUT_TYPE } from '../../constants.js';
+import { LAYOUT_TYPE, VIEW_EVENT } from '../../constants.js';
 import TemplateBasedLayout from '../template.js';
 import { getIcon } from '../../asset/svgs.js';
 import prompt from '../../util/prompt.js';
@@ -106,7 +106,7 @@ class ButtonLayout extends TemplateBasedLayout {
 
   _submit(event, payload) {
     const { session } = this._view._state || {};
-    this._view._emit('submit', { session, domEvent: event, ...payload });
+    this._view._emit(VIEW_EVENT.SUBMIT, { session, domEvent: event, ...payload });
   }
 
   async _submitViaPrompt(event) {

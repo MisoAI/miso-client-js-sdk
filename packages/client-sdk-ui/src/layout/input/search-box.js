@@ -1,5 +1,5 @@
 import { defineValues, escapeHtml, findInAncestors, debounce } from '@miso.ai/commons';
-import { STATUS, EVENT_TYPE, LAYOUT_TYPE } from '../../constants.js';
+import { STATUS, EVENT_TYPE, LAYOUT_TYPE, VIEW_EVENT } from '../../constants.js';
 import { fields } from '@miso.ai/client-sdk-workflow';
 import TemplateBasedLayout from '../template.js';
 import { imageBlock, productInfoBlock } from '../templates.js';
@@ -342,7 +342,7 @@ export default class SearchBoxLayout extends TemplateBasedLayout {
           if (inputElement) {
             inputElement.value = value;
           }
-          this._view._emit('select', Object.freeze({ value: item, index, domEvent: event }));
+          this._view._emit(VIEW_EVENT.SELECT, Object.freeze({ value: item, index, domEvent: event }));
           if (!event.defaultPrevented) {
             this._submit(value);
           }
@@ -351,7 +351,7 @@ export default class SearchBoxLayout extends TemplateBasedLayout {
         return;
       }
       if (element.matches('[data-role="product-item"]')) {
-        this._view._emit('select', Object.freeze({ value: item, index, domEvent: event }));
+        this._view._emit(VIEW_EVENT.SELECT, Object.freeze({ value: item, index, domEvent: event }));
         return;
       }
     }
@@ -365,7 +365,7 @@ export default class SearchBoxLayout extends TemplateBasedLayout {
     // a view event, like the buttons: the workflow routes it into its query
     // flow (or its own submission semantics), the layout stays hands-off
     const { session } = this._view._state || {};
-    this._view._emit('submit', Object.freeze({ session, value }));
+    this._view._emit(VIEW_EVENT.SUBMIT, Object.freeze({ session, value }));
     if (this.options.clearOnSubmit) {
       const inputElement = this._element && this._element.querySelector(`[data-role="input"]`);
       if (inputElement) {

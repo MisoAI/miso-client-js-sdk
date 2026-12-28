@@ -45,7 +45,7 @@ Further configuration methods, and the defaults seeded for each workflow name. B
 The feature-specific methods:
 
 - **`usePagination(options)`** / `clearPagination()` (`pagination`): `true`/`false` (→ `{ active }`) or an object, keys overriding. Read by the layouts (`active`, `mode`), the search-based page cap (`pageLimit`, see [Paging](#paging)) and Conversation (`rows`, `answersRows`).
-- **`useFilters(options)`** / `clearFilters()` (`filters`, Search and HybridSearch): `true`/`false` or an object (e.g. `sort.options`), keys overriding. Read by the filters actor, which re-syncs on change.
+- **`useFilters(options)`** / `clearFilters()` (`filters`, Search and HybridSearch): `true`/`false` or an object (e.g. `sort.options`), keys overriding. Read by the sort role's mapping and the request payload, which derive the default sort option off it (see [Filters](#filters)).
 - **`useTemplates(options)`** / `clearTemplates()` (`templates`, Asks context): per name, a function or a value (wrapped into a function), each name overriding.
 - **`useLink(fn, options)`** (answer-based, search-based, Explore; not an options feature): `fn(q, args)` gives the URL of the page to send a query to; `options` `{ open, target, windowFeatures }`. Once set, `query()` navigates there instead of running (no data commit), through the browser page the UI plugin provides to the workflow plugin (`setPage()`); `false` unsets it. Workflow-local only.
 - **`autoQuery(options)`** (answer-based, search-based; not an options feature): reads the query from the URL (`param`, default `q`; `sourceParam`, default `qs`) and runs it; `setValue`, `focus`, `updateUrl` (keep the URL in sync with later queries). The URL is read and replaced through the browser page the UI plugin provides (`setPage()`). A non-default `param` also sets the answer's `wiki_link_template`. Workflow-local only.
@@ -83,8 +83,9 @@ A follow-up submit is **held** while any question of the chain is still being an
 |---|---|---|
 | Page load with the query in the URL (`?q=`) | `autoQuery()` → `query({ q })` | `reset`, `request` → `response` |
 | Submit a query in the search box (`submit` on the query role) | `_onQuerySubmit()` → `query({ q })` | `reset`, `request` → `response` (filters reset) |
-| Apply facets (the facets layout's `filters.apply()`) | hub `filters` → `_refine()` | `reset`, `request` → `response` |
-| Select a sort option (`select` on the sort role) | `_handleSortSelect()` → `filters.apply()` → `_refine()` | `reset`, `request` → `response` |
+| Select or unselect a facet value (`change` on the facets role) | `_writeRoleData(ROLE.FACETS, event)` → `_refine()` | `write`, `reset` (`type: 'refine'`), `request` → `response` (see [Filters](#filters)) |
+| Select a sort option (`change` on the sort role) | `_writeRoleData(ROLE.SORT, event)` → `_refine()` | `write`, `reset` (`type: 'refine'`), `request` → `response`; none if it is the one picked already |
+| (Integrator) refine the results | `refine({ facets, sort })` → `_refine()` | `refine`, `reset` (`type: 'refine'`), `request` → `response`; none if nothing changes. Throws before the first query, and while a query is loading |
 | Scroll to the infinite scroll trigger, or click the more button | hub `more` → `_more()` | `request` → `response` (same session; see [Paging](#paging)) |
 
 ## HybridSearch
@@ -94,7 +95,7 @@ As Search, with the answer section (HybridSearchAnswer) in tow:
 | User operation | Method | Actions |
 |---|---|---|
 | Page load with the query in the URL, or submit a query | `autoQuery()` / `_onQuerySubmit()` → `query({ q })` | Search: `reset`, `request` → `response`. Answer section: `reset`, then `propagate` (the search's loading commit, `_doLoading()`), then on the search response `propagate` (`{ miso_id }`, `_queryWithQuestionId()`) and the polled answers as `response` (the forged polling request has no loading commit) |
-| Apply facets, or select a sort option | `_refine()` | Search: `reset`, `request` → `response`. The answer section is left as it is (a refine request asks for no answer) |
+| Select a facet value, or a sort option | `_writeRoleData()` → `_refine()` | Search: `write`, `reset` (`type: 'refine'`), `request` → `response`. The answer section is left as it is (a refine request asks for no answer) |
 | Scroll to the infinite scroll trigger, or click the more button | `_more()` | Search: `request` → `response`. The answer section is left as it is |
 
 ## Explore
@@ -126,8 +127,8 @@ As Search, with the answer section (HybridSearchAnswer) in tow:
 | Scroll to a group's infinite scroll trigger | hub `more` → `_more(group)` | `request` → `response` (same session) |
 | Click a thread in the list (`select` on the threads role) | `_onViewThreadsSelect()` → `select(threadId)` | `select`; Conversation loads the thread (see [Conversation](#conversation)) |
 | Click the new-chat button (`submit` on the new-thread role) | `_onViewNewThreadSubmit()` | `deselect` (only with a selection); Conversation starts a new thread |
-| Rename, favorite / unfavorite, subscribe / unsubscribe a thread (the thread item's menu and star, or the list's `rename` event) | `rename()`, `favorite()`, `subscribe()`, `unsubscribe()` | No commit for the operation request itself; its `thread` event commits `patch-thread` on both panels (where the thread is listed / on display). On failure, `patch-thread` again on both, rolling it back |
-| Delete a thread (the thread item's menu, or the list's `delete` event) | `delete(threadIds)` | Off the `thread` event: `delete-threads` here; Conversation resets if it has the thread on display |
+| Rename, favorite / unfavorite, subscribe / unsubscribe a thread (the thread item's menu and star) | `rename()`, `favorite()`, `subscribe()`, `unsubscribe()` | No commit for the operation request itself; its `thread` event commits `patch-thread` on both panels (where the thread is listed / on display). On failure, `patch-thread` again on both, rolling it back |
+| Delete a thread (the thread item's menu) | `delete(threadIds)` | Off the `thread` event: `delete-threads` here; Conversation resets if it has the thread on display |
 | Delete all threads | `deleteAll()` | Off the `thread` event: `delete-all-threads` here; Conversation resets if a thread is on display |
 | Ask a question in the conversation panel with no thread loaded | Conversation `send()` → `_onConversationNew()` | `new-thread` (the placeholder listed and selected) |
 | The new thread's first question gets its id | Conversation `_resolveLiveMessage()` → `_onConversationResolve()` | `resolve-thread` |
@@ -237,10 +238,11 @@ The input is `{ action, request }`, with absent keys left out, plus whatever a s
 
 - `request`: the request the data responds to, or, for a loading commit, the request being made.
 - `action`: what produced the data, always present, named by `action.name` (the standard names are `ACTION` in `constants.js`):
-  - `reset` (`ACTION.RESET`): a new session's first commit (`restart()`).
+  - `reset` (`ACTION.RESET`): a new session's first commit (`restart()`). When a search-based workflow restarts for a request, the action carries its `type`: `query` or `refine`.
   - `request` (`ACTION.REQUEST`): a request's loading commit (`_request()`).
   - `response` (`ACTION.RESPONSE`): a response to a request (`_onResponse()`), or data standing in for one.
-  - `write` (`ACTION.WRITE`): a role write (an edit of a writable role, e.g. the feedback), `{ name: 'write', role, value }`.
+  - `write` (`ACTION.WRITE`): a role write (an edit of a writable role, e.g. the feedback or the facets), `{ name: 'write', role, value }`.
+  - `refine` (`ACTION.REFINE`): the filters of a search-based workflow given by the integrator, `{ name: 'refine', value }` (`refine()`).
   - `propagate` (`ACTION.PROPAGATE`): state dispatched into a subworkflow by its superworkflow: a record into an item subworkflow (MessageItem, ThreadItem), or the search's loading status and `miso_id` into the hybrid search answer section.
   - `load-placeholder` (`ACTION.LOAD_PLACEHOLDER`): Conversation's placeholder thread commit, starting a new session in new-thread mode.
   - A local patch names itself, e.g. `{ name: 'patch-thread', threadId }` (`ACTION.PATCH_THREAD`). Every action name a workflow uses is declared in `ACTION`.
@@ -277,7 +279,7 @@ Within a session, the incoming data is a **partial update** of the current data:
 - A **response** (action `response`) keeps the identity of the value fields it re-sends unchanged: an API response comes in afresh every time (e.g. each answer poll re-sends the sources, images and follow-up questions), so each incoming field deeply equal to the current one is replaced by it, and a changed one shares its unchanged parts (`keepDeepIdentity`), before the shallow merge. Other data (a propagated record, a patch, a role write) merges as it comes, so a complete record is still committed as the very record (see [Identity](#identity)).
 - `metadata` accumulates within the session.
 
-A new session starts afresh: when there is no current data, or it belongs to another session, the incoming data is committed as is. In practice that is the session-reset commit `{ session }` from `restart()`, plus the first commit after construction.
+A new session starts afresh: when there is no current data, or it belongs to another session, the incoming data is committed as is. In practice that is the session-reset commit `{ session }` from `restart()`, plus the first commit after construction. The one exception is the reset of a refine, which takes the filters over (see [Filters](#filters)).
 
 ### Identity
 
@@ -309,7 +311,7 @@ Use the commons utils for this, not hand-written spreads:
 - **Answer-based workflows** (`writeStatusFromAnswerStage`): an answer is ready once its content arrives, told by `answer_stage`. A value without one is `loading`. This covers the ask head response, which carries the question id and the like but no answer content: it commits as a loading update. Callers of `updateData()` with answer data must pass `answer_stage` along with `answer`; message records always carry both.
 - **MessageItem** (`writeStatusFromError`): a record with an `error` mark is `erroneous`, whether or not part of its answer arrived.
 
-A **role write** (`action.name === 'write'`) states no status and no `ongoing`: it edits state beside the response (e.g. the root-level `feedback`), so both carry over through the merge, and the answer-based status passes leave it alone.
+A **role write** (`action.name === 'write'`) states no status and no `ongoing`: it edits state beside the response (e.g. the root-level `feedback`), so both carry over through the merge, and the answer-based status passes leave it alone. The same goes for the filters given by the integrator (`refine`).
 
 `ongoing` is driven by `finished === false` (`writeOngoingFromFinished`), not by `answer_stage`.
 
@@ -326,9 +328,32 @@ A paged list (Search/HybridSearch, History per group, Conversation) splits its p
 - One page at a time: `_more()` asks `_isPending()` for a more request in flight, as the more request's loading commit keeps the current data — and its ready status — on display.
 - A view reads the paging state through its role mapping, as it lives outside the value (e.g. the search-based `more` role maps `data => data.paging`).
 
+## Filters
+
+The user's filters on search-based results are state beside the response, at the data's root: `data.filters`, `{ facets, sort }`, read via `workflow.filters` (an empty object when there are none).
+
+- **`facets`**: the selected values by facet field (`{ [field]: values }`). A field with none left is left out.
+- **`sort`**: the sort option picked, as given in the options. It is the user's pick only: the default option is derived from the workflow options where it is needed (`getSortOption()`, for the sort role's mapping and the payload's `order_by`), so it follows `useFilters()` and is never stated in the data.
+
+To the data layer the filters are one value: whatever states `filters` states them as a whole, and the default merge replaces them. They are stated in a normal form (`replaceFilters`): a frozen copy, without empty fields or facets, `undefined` when nothing is left; or the very same object as the current filters if equal, so nothing is committed, nor refined.
+
+Both roles are writable (see [Role writes](#role-writes)). The facets role reads the response's `facet_counts` along with the selection (`selected`), and an edit is the fields it changes only (`{ [field]: values }`); the sort role reads the options, each stamped `selected`, and an edit is the option picked. A layout knows the filters as of its latest render only, so its edit carries what it changes, and is resolved into the whole filters off the current data, ahead of the data layer (`editFilters`): the facets merge field by field, a field's values replaced as a whole (`undefined` clears the field), and the sort option is replaced as a whole.
+
+The integrator gives them by `workflow.refine({ facets, sort })`, a `refine` update. Facets and sort are often controlled from different places, so whichever is given replaces the current one as a whole, and the other is kept; one given as `undefined` is cleared. `refine()` resolves this into the whole filters ahead of the data layer. As opposed to an edit in the facets layout, the facets do not merge field by field: to change one field, the integrator starts from `workflow.filters.facets`.
+
+A refine drops the response of a query still loading, and as it asks for no answer, the answer section of the hybrid search would be left loading for good. So there is no refining while a query is loading, nor before the first one: `refine()` throws, an edit in a view is ignored (`_writeRoleData`), the facets are absent, and the select layout is disabled until the data is loaded. Refining while a refine is loading is fine.
+
+An edit goes `write` (or `refine`) → `reset` → `request` → `response`: once the edit is committed, `_postUpdateData` calls `_refine()`, which queries again in a new session. The filters leave the default merge at one point only:
+
+- **`reset` with `type: 'refine'`** (`retainFilters`): the new session takes over the `filters`, and the value's `facet_counts`, so the facets stay on display while the refined results load. Nothing else of the old session carries over.
+
+Everything else takes the default merge: responses and more pages leave the filters out, so they carry over within the session, and any other reset (a new query, a plain `restart()`) starts without them. The payload of every request (query, refine, more) reads the filters off the data layer.
+
+The workflow's legacy `filters` event (`{ facets, sort }`, the default sort option included) is triggered per committed edit, after the refine is under way.
+
 ## Role writes
 
-A role whose mapping is a `{ read, write }` descriptor is writable: an edit (the layout's `change` view event, `{ session, value }`) goes through `updateData()` as `{ ...write(value), session, action: { name: 'write', role, value } }`, an edit of a stale session dropped by the session guard. It takes the default merge: what `write` returns overrides, and a property stated as `undefined` is cleared. Root-level state written this way (the answer-based `feedback`) survives responses within the session, since they leave it out, and is gone with the next session's reset commit. Side effects of an edit (the feedback tracking and the workflow's legacy `feedback` event) key on the write action riding the data event, not on the value, so data stated otherwise is never mistaken for the user's doing.
+A role whose mapping is a `{ read, write }` descriptor is writable: an edit (the layout's `change` view event, `{ session, value }`) goes through `updateData()` as `{ ...write(value, data), session, action: { name: 'write', role, value } }`, an edit of a stale session dropped by the session guard. It takes the default merge: what `write` returns overrides, and a property stated as `undefined` is cleared. A role whose edits change a part of a property resolves them in `write`, given the current data (the search-based facets and sort, see [Filters](#filters)). Root-level state written this way (the answer-based `feedback`, the search-based `filters`) survives responses within the session, since they leave it out, and is gone with the next session's reset commit (the filters excepted, when the session is a refine's). Side effects of an edit (the feedback tracking and the workflow's legacy `feedback` event, the refine of the filters) key on the write action riding the data event, not on the value, so data stated otherwise is never mistaken for the user's doing.
 
 ## Where data leaves the default merge
 
@@ -352,6 +377,7 @@ Every `_mergeData` override calls `super._mergeData()` first, so "leaving the de
 | Conversation | more request (`type: more`) | loading → current data kept. Erroneous → current data, paging parked as `failed`. A stale `after` cursor → current data kept. Ready → page prepended to the current messages, with its `has_more`. |
 | History | patch (any action other than `reset`, `request` and `response`) | `_mergePatch` rebuilds from the current data: upsert/remove/rekey per group, then group stamping. |
 | History | more page (`type: more`, action `request` or `response`) | loading → current data kept. Erroneous → that group's paging parked as `failed`. A stale `start` offset → current data kept. Ready → page appended to that group, with its `has_more[group]`. |
+| Search / HybridSearch | reset of a refine (action `reset`, `type: refine`) | The new session takes over `filters` and `value.facet_counts` from the current data. |
 | Search / HybridSearch | more request (`type: more`) | loading → current data kept. Erroneous → current data back at `ready`, paging parked as `failed`. Ready → products appended, with `facet_counts`, `total` and `root_miso_id` kept from the current data, the request's `page` written to `paging.page`. |
 
 ### Default merge with extras
