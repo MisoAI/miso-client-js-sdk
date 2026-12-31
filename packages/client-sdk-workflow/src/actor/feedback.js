@@ -20,14 +20,14 @@ export default class FeedbackActor {
     if (!action || action.name !== ACTION.WRITE || action.role !== ROLE.FEEDBACK) {
       return;
     }
-    const { feedback } = data;
+    const { value } = data.feedback || {};
     // the workflow's feedback event, in its legacy shape, for backward
     // compatibility
-    this._hub.trigger(fields.feedback(), feedback ? { value: feedback } : { unselected: true });
+    this._hub.trigger(fields.feedback(), value ? { value } : { unselected: true });
     this._hub.trigger(fields.tracker(), {
       type: EVENT_TYPE.FEEDBACK,
       result_type: 'answer',
-      value: feedback || 'unselected',
+      value: value || 'unselected',
     });
   }
 

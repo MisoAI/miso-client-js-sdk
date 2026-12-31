@@ -91,7 +91,7 @@ test('message feedback goes out with the question lineage', async () => {
 
   // the feedback layout emits the requested value as a change view event
   message._views._events.emit(`${ROLE.FEEDBACK}:${VIEW_EVENT.CHANGE}`, { value: 'helpful' });
-  assert.is(message.states.data.feedback, 'helpful');
+  assert.equal(message.states.data.feedback, { value: 'helpful' });
 
   assert.is(interactions.length, 1);
   const interaction = interactions[0];

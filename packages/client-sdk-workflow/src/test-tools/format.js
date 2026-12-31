@@ -40,7 +40,7 @@ export function summarize({ value, error, feedback }) {
     sources && parts.push(`sources=${sources.length}`);
     followup_questions && parts.push(`follow-ups=${followup_questions.length}`);
   }
-  feedback !== undefined && parts.push(`feedback=${feedback}`);
+  feedback && parts.push(`feedback=${feedback.value}`);
   error && parts.push(`error=${error.message || error}`);
   return parts.join(' ');
 }

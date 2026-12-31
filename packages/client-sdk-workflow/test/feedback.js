@@ -45,7 +45,7 @@ test('feedback: an edit writes the root-level feedback, keeping the status', asy
   feedback(ask, 'helpful');
   const [data, { action }] = commits[commits.length - 1];
   assert.equal(action, { name: ACTION.WRITE, role: ROLE.FEEDBACK, value: 'helpful' });
-  assert.is(data.feedback, 'helpful');
+  assert.equal(data.feedback, { value: 'helpful' });
   assert.is(data.status, STATUS.READY);
   assert.is(data.value, before.value);
 
@@ -66,7 +66,7 @@ test('feedback: unselecting clears it, tracked as unselected', async () => {
   ask.query({ q: 'What is miso?' });
   await tick(20);
   feedback(ask, 'unhelpful');
-  assert.is(ask.feedback, 'unhelpful');
+  assert.equal(ask.feedback, { value: 'unhelpful' });
   feedback(ask, undefined);
 
   assert.is(ask.feedback, undefined);
@@ -108,7 +108,7 @@ test('feedback: a write mid-stream keeps the data ongoing, and the stream keeps 
   await tick(20);
   assert.is(ask.states.data.value.answer, 'A bowl of ramen.');
   assert.is(ask.states.data.ongoing, undefined);
-  assert.is(ask.states.data.feedback, 'helpful');
+  assert.equal(ask.states.data.feedback, { value: 'helpful' });
 });
 
 test('feedback: a new session starts unrated, untracked', async () => {

@@ -18,12 +18,13 @@ const ROLES_OPTIONS = mergeRolesOptions(Workflow.ROLES_OPTIONS, {
     [ROLE.REASONING]: mappingReasoningData,
     // the box wrapping the reasoning: presentation only, done when the reasoning is
     [ROLE.REASONING_BOX]: mappingReasoningData,
-    // the user's rating of the answer, root-level state beside the response
-    // ('helpful', 'unhelpful', or undefined when unselected): a new session
-    // starts unrated
+    // the user's feedback on the answer, root-level state beside the response:
+    // `{ value }`, the value being 'helpful' or 'unhelpful', or undefined as a
+    // whole when unselected. A new session starts without one. The views read
+    // and edit the value alone
     [ROLE.FEEDBACK]: {
-      read: data => data.feedback,
-      write: feedback => ({ feedback }),
+      read: ({ feedback }) => feedback && feedback.value,
+      write: value => ({ feedback: value ? { value } : undefined }),
     },
   },
 });
@@ -125,10 +126,11 @@ class AnswerBasedWorkflow extends Workflow {
   }
 
   /**
-   * The user's feedback on the current answer: `'helpful'`, `'unhelpful'`,
-   * or undefined when none is given. A new session starts without one.
+   * The user's feedback on the current answer: `{ value }`, the value being
+   * `'helpful'` or `'unhelpful'`, or undefined when none is given. A new
+   * session starts without one.
    *
-   * @type {string|undefined}
+   * @type {{ value: string }|undefined}
    */
   get feedback() {
     const data = this._hub.states[fields.data()];
